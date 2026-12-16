@@ -38,6 +38,12 @@ impl FinderView {
 
     pub(crate) fn open_parent_in_new_tab(&mut self, cx: &mut Context<Self>) {
         match self.current_location() {
+            Location::Shell { mut crumbs } => {
+                if crumbs.len() > 1 {
+                    crumbs.pop();
+                    self.open_location_in_new_tab(Location::Shell { crumbs }, cx);
+                }
+            }
             Location::Fs(path) => {
                 if let Some(parent) = path.parent().map(|p| p.to_path_buf()) {
                     self.open_location_in_new_tab(Location::Fs(parent), cx);

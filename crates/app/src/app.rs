@@ -24,12 +24,14 @@ use crate::{archive, icons, pdf};
 mod actions;
 mod devices;
 mod model;
+mod portable;
 mod terminals;
 mod ui;
 mod util;
 mod window_chrome;
 use devices::*;
 use model::*;
+use portable::*;
 use terminals::*;
 use util::*;
 use window_chrome::*;
@@ -112,6 +114,8 @@ pub(crate) struct FinderView {
     device_snapshot: Arc<Mutex<DeviceSnapshot>>,
     device_version: Arc<AtomicU64>,
     device_seen_version: u64,
+    /// Shell entries of the portable folder currently listed on the left pane.
+    shell_items: HashMap<String, ShellEntry>,
 
     // Preview
     preview_visible: bool,
@@ -243,7 +247,7 @@ impl FinderView {
                 .filter(|parent| !parent.as_os_str().is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| current_path.clone()),
-            None => current_path.clone(),
+            Some(Location::Shell { .. }) | None => current_path.clone(),
         };
         // La caché del índice es única en la carpeta de datos; solo se reutiliza si
         // fue construida para la misma raíz (CWD o carpeta pasada por argumento).
@@ -314,6 +318,7 @@ impl FinderView {
             device_snapshot: device_watcher.snapshot,
             device_version: device_watcher.version,
             device_seen_version: 0,
+            shell_items: HashMap::new(),
             preview_visible: false,
             preview_width: PREVIEW_DEFAULT_WIDTH,
             preview_resizing: false,
@@ -444,7 +449,21 @@ impl FinderView {
     fn in_zip(&self) -> Option<(PathBuf, String)> {
         match &self.active_tab().location {
             Location::Zip { archive, inner_dir } => Some((archive.clone(), inner_dir.clone())),
-            Location::Fs(_) => None,
+            Location::Fs(_) | Location::Shell { .. } => None,
+        }
+    }
+    pub(crate) fn in_shell(&self) -> bool {
+        matches!(self.active_tab().location, Location::Shell { .. })
+    }
+    /// True when the active operations pane is the left pane and it is a
+    /// portable-device location (the right dual pane is always filesystem).
+    pub(crate) fn active_left_is_shell(&self) -> bool {
+        self.in_shell() && !(self.dual_pane && self.active_pane == ActivePane::Right)
+    }
+    pub(crate) fn shell_crumbs(&self) -> Option<Vec<ShellCrumb>> {
+        match &self.active_tab().location {
+            Location::Shell { crumbs } => Some(crumbs.clone()),
+            _ => None,
         }
     }
     fn current_path(&self) -> PathBuf {
@@ -454,6 +473,7 @@ impl FinderView {
                 .parent()
                 .map(|parent| parent.to_path_buf())
                 .unwrap_or_else(|| archive.clone()),
+            Location::Shell { .. } => PathBuf::new(),
         }
     }
     fn current_selected(&self) -> &HashSet<String> {

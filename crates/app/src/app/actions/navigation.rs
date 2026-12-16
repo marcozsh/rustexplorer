@@ -39,6 +39,7 @@ impl FinderView {
 
     pub(crate) fn update_directory_listing(&mut self) {
         let location = self.current_location();
+        self.shell_items.clear();
         let mut entries: Vec<rustexplorer_common::FileEntry> = match &location {
             Location::Fs(current_path) => {
                 // Always read the visible directory from the filesystem. The
@@ -66,6 +67,41 @@ impl FinderView {
                     }
                 }
             }
+            Location::Shell { crumbs } => {
+                let mut result = Vec::new();
+                if let Some(parent) = crumbs.last() {
+                    match portable::list_shell_folder(&parent.pidl) {
+                        Ok(items) => {
+                            for (index, item) in items.into_iter().enumerate() {
+                                let kind = if item.is_dir {
+                                    rustexplorer_common::EntryKind::Directory
+                                } else {
+                                    rustexplorer_common::EntryKind::File
+                                };
+                                result.push(rustexplorer_common::FileEntry::new(
+                                    index as u64 + 1,
+                                    item.name.clone(),
+                                    item.target.clone(),
+                                    None,
+                                    kind,
+                                    item.size,
+                                    item.modified,
+                                    item.created,
+                                    item.extension.clone(),
+                                    0,
+                                ));
+                                self.shell_items.insert(item.target.clone(), item);
+                            }
+                        }
+                        Err(error) => {
+                            tracing::warn!("Portable folder error: {}", error);
+                            self.status_text =
+                                SharedString::from(format!("Portable device error: {}", error));
+                        }
+                    }
+                }
+                result
+            }
         };
 
         let can_go_up = match &location {
@@ -73,6 +109,7 @@ impl FinderView {
             Location::Zip { archive, inner_dir } => {
                 !inner_dir.is_empty() || archive.parent().is_some()
             }
+            Location::Shell { crumbs } => crumbs.len() > 1,
         };
         if can_go_up {
             entries.insert(
@@ -356,6 +393,10 @@ impl FinderView {
             self.navigate_to_parent(cx);
             return;
         }
+        if self.in_shell() {
+            self.activate_shell_entry(path, is_dir, cx);
+            return;
+        }
         if let Some((archive, _)) = self.in_zip() {
             if is_dir {
                 self.navigate_to_location(
@@ -432,6 +473,59 @@ impl FinderView {
             self.update_directory_listing();
             self.scroll_left_to_top();
             cx.notify();
+        }
+    }
+
+    /// Open a portable device root (sidebar entry) inside RustExplorer.
+    pub(crate) fn navigate_to_shell_target(
+        &mut self,
+        target: &str,
+        title: &str,
+        cx: &mut Context<Self>,
+    ) {
+        match portable::pidl_from_target(target) {
+            Ok(pidl) => {
+                self.navigate_to_location(
+                    Location::Shell {
+                        crumbs: vec![ShellCrumb {
+                            title: title.to_string(),
+                            target: target.to_string(),
+                            pidl,
+                        }],
+                    },
+                    cx,
+                );
+            }
+            Err(error) => {
+                self.status_text = SharedString::from(format!("Could not open device: {}", error));
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn open_shell_target_in_new_tab(
+        &mut self,
+        target: &str,
+        title: &str,
+        cx: &mut Context<Self>,
+    ) {
+        match portable::pidl_from_target(target) {
+            Ok(pidl) => {
+                self.open_location_in_new_tab(
+                    Location::Shell {
+                        crumbs: vec![ShellCrumb {
+                            title: title.to_string(),
+                            target: target.to_string(),
+                            pidl,
+                        }],
+                    },
+                    cx,
+                );
+            }
+            Err(error) => {
+                self.status_text = SharedString::from(format!("Could not open device: {}", error));
+                cx.notify();
+            }
         }
     }
 

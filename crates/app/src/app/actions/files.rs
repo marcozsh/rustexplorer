@@ -16,6 +16,18 @@ impl FinderView {
     }
 
     pub(crate) fn copy_selection(&mut self, cut: bool, cx: &mut Context<Self>) {
+        if self.dual_pane && self.active_pane == ActivePane::Left && self.in_shell() {
+            self.status_text =
+                SharedString::from("Copy/Cut from portable devices is not available yet");
+            cx.notify();
+            return;
+        }
+        if !(self.dual_pane && self.active_pane == ActivePane::Right) && self.in_shell() {
+            self.status_text =
+                SharedString::from("Copy/Cut from portable devices is not available yet");
+            cx.notify();
+            return;
+        }
         if !(self.dual_pane && self.active_pane == ActivePane::Right) && self.in_zip().is_some() {
             self.status_text = SharedString::from("Copy/Cut not available inside a ZIP archive");
             cx.notify();
@@ -48,6 +60,12 @@ impl FinderView {
     }
 
     pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
+        if !(self.dual_pane && self.active_pane == ActivePane::Right) && self.in_shell() {
+            self.status_text =
+                SharedString::from("Paste into portable devices is not available yet");
+            cx.notify();
+            return;
+        }
         if !(self.dual_pane && self.active_pane == ActivePane::Right) && self.in_zip().is_some() {
             self.status_text = SharedString::from("Cannot paste inside a ZIP archive");
             cx.notify();
@@ -188,6 +206,106 @@ impl FinderView {
         cx.notify();
     }
 
+    /// Open a file stored on a portable device: stream it to the local cache
+    /// first, then launch it with the default application.
+    pub(crate) fn open_shell_file(&mut self, target: &str, cx: &mut Context<Self>) {
+        let Some(entry) = self.shell_items.get(target).cloned() else {
+            self.status_text = SharedString::from("Portable item is no longer available");
+            cx.notify();
+            return;
+        };
+        self.status_text =
+            SharedString::from(format!("Copying {} from portable device...", entry.name));
+        let task = cx
+            .background_executor()
+            .spawn(async move { portable::extract_to_cache(&entry) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| match result {
+                Ok(local_path) => {
+                    view.open_file(&local_path.to_string_lossy(), cx);
+                }
+                Err(error) => {
+                    view.status_text =
+                        SharedString::from(format!("Could not open file from device: {}", error));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn activate_shell_entry(
+        &mut self,
+        target: &str,
+        is_dir: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !is_dir {
+            self.open_shell_file(target, cx);
+            return;
+        }
+        let Some(entry) = self.shell_items.get(target).cloned() else {
+            self.status_text = SharedString::from("Portable folder is no longer available");
+            cx.notify();
+            return;
+        };
+        let Some(mut crumbs) = self.shell_crumbs() else {
+            return;
+        };
+        crumbs.push(ShellCrumb {
+            title: entry.name.clone(),
+            target: entry.target.clone(),
+            pidl: entry.pidl.clone(),
+        });
+        self.navigate_to_location(Location::Shell { crumbs }, cx);
+    }
+
+    pub(crate) fn open_shell_folder_in_new_tab(&mut self, target: &str, cx: &mut Context<Self>) {
+        let Some(entry) = self.shell_items.get(target).cloned() else {
+            return;
+        };
+        if !entry.is_dir {
+            return;
+        }
+        let Some(mut crumbs) = self.shell_crumbs() else {
+            return;
+        };
+        crumbs.push(ShellCrumb {
+            title: entry.name.clone(),
+            target: entry.target.clone(),
+            pidl: entry.pidl.clone(),
+        });
+        self.open_location_in_new_tab(Location::Shell { crumbs }, cx);
+    }
+
+    pub(crate) fn open_shell_properties(
+        &mut self,
+        pidl: Vec<u8>,
+        label: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.status_text = SharedString::from(format!("Opening properties for {}...", label));
+        let task = cx
+            .background_executor()
+            .spawn(async move { portable::open_pidl_with_verb(&pidl, "properties") });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.status_text = match result {
+                    Ok(()) => SharedString::from(format!("Properties opened for {}", label)),
+                    Err(error) => {
+                        SharedString::from(format!("Could not open properties: {}", error))
+                    }
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn open_with(&mut self, path: &str, cx: &mut Context<Self>) {
         let path_owned = path.to_string();
         self.status_text = SharedString::from(format!("Choose an app for {}", path_owned));
@@ -311,6 +429,12 @@ impl FinderView {
     }
 
     pub(crate) fn extract_target(&mut self, cx: &mut Context<Self>) {
+        if self.active_left_is_shell() {
+            self.status_text =
+                SharedString::from("Extract is not available on portable devices yet");
+            cx.notify();
+            return;
+        }
         let target = self.context_menu.target_path.clone();
 
         // Non-ZIP compressed formats are extracted with their own associated program.
@@ -416,6 +540,12 @@ impl FinderView {
     }
 
     pub(crate) fn begin_rename_selected(&mut self, cx: &mut Context<Self>) {
+        if self.active_left_is_shell() {
+            self.status_text =
+                SharedString::from("Rename is not available on portable devices yet");
+            cx.notify();
+            return;
+        }
         if self.in_zip().is_some() {
             self.status_text = SharedString::from("Rename is not available inside a ZIP archive");
             cx.notify();
@@ -495,6 +625,13 @@ impl FinderView {
     }
 
     pub(crate) fn do_create(&mut self, cx: &mut Context<Self>) {
+        if self.in_shell() {
+            self.create_input = None;
+            self.status_text =
+                SharedString::from("Creating items on portable devices is not available yet");
+            cx.notify();
+            return;
+        }
         if self.in_zip().is_some() {
             self.create_input = None;
             self.status_text = SharedString::from("Cannot create items inside a ZIP archive");
@@ -627,6 +764,12 @@ impl FinderView {
     // ─── Content Search ───────────────────────────────────────
 
     pub(crate) fn do_content_search(&mut self, cx: &mut Context<Self>) {
+        if self.in_shell() {
+            self.status_text =
+                SharedString::from("Content search is not available on portable devices yet");
+            cx.notify();
+            return;
+        }
         if self.in_zip().is_some() {
             self.status_text =
                 SharedString::from("Content search is not available inside a ZIP archive");

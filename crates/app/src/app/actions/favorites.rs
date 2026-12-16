@@ -260,10 +260,6 @@ impl FinderView {
         }
     }
 
-    pub(crate) fn open_shell_shortcut(&mut self, target: &str, cx: &mut Context<Self>) {
-        self.open_shell_shortcut_with_verb(target, "open", cx);
-    }
-
     pub(crate) fn open_shell_shortcut_with_verb(
         &mut self,
         target: &str,

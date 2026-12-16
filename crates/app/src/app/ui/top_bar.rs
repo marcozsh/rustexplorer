@@ -44,6 +44,7 @@ impl FinderView {
             Location::Zip { archive, inner_dir } => {
                 !inner_dir.is_empty() || archive.parent().is_some()
             }
+            Location::Shell { crumbs } => crumbs.len() > 1,
         };
         let breadcrumb_parts = build_breadcrumbs(&self.current_location());
 
@@ -332,6 +333,13 @@ impl FinderView {
                                                                     cx,
                                                                 )
                                                             }
+                                                            CrumbTarget::Shell(crumbs) => this
+                                                                .navigate_to_location(
+                                                                    Location::Shell {
+                                                                        crumbs: crumbs.clone(),
+                                                                    },
+                                                                    cx,
+                                                                ),
                                                         }
                                                     },
                                                 )),

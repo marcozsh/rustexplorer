@@ -77,7 +77,7 @@ impl FinderView {
             return match pane {
                 ActivePane::Left => match &self.active_tab().location {
                     Location::Fs(path) => path.parent().map(|parent| parent.to_path_buf()),
-                    Location::Zip { .. } => None,
+                    Location::Zip { .. } | Location::Shell { .. } => None,
                 },
                 ActivePane::Right => self.right_path.parent().map(|parent| parent.to_path_buf()),
             };
@@ -85,7 +85,7 @@ impl FinderView {
         if !entry.is_dir() {
             return None;
         }
-        if pane == ActivePane::Left && self.in_zip().is_some() {
+        if pane == ActivePane::Left && (self.in_zip().is_some() || self.in_shell()) {
             return None;
         }
         Some(PathBuf::from(&entry.path))
@@ -177,7 +177,7 @@ impl FinderView {
                         }
                     }
                 }
-                if self.in_zip().is_some() {
+                if self.in_zip().is_some() || self.in_shell() {
                     return None;
                 }
                 return Some(DropDestination::Pane(ActivePane::Left));
@@ -199,7 +199,7 @@ impl FinderView {
                     .row_drop_folder(ActivePane::Left, entry)
                     .map(DropDestination::Folder);
             }
-            if self.in_zip().is_some() {
+            if self.in_zip().is_some() || self.in_shell() {
                 return None;
             }
             return Some(DropDestination::Pane(ActivePane::Left));
@@ -233,7 +233,7 @@ impl FinderView {
             DropDestination::Folder(path) => Some(path.clone()),
             DropDestination::Pane(ActivePane::Left) => match &self.active_tab().location {
                 Location::Fs(path) => Some(path.clone()),
-                Location::Zip { .. } => None,
+                Location::Zip { .. } | Location::Shell { .. } => None,
             },
             DropDestination::Pane(ActivePane::Right) => {
                 if self.dual_pane {
@@ -371,7 +371,7 @@ impl FinderView {
         };
 
         if x >= 180.0 && x <= 180.0 + left_width {
-            if self.in_zip().is_some() {
+            if self.in_zip().is_some() || self.in_shell() {
                 return;
             }
             let is_grid = matches!(self.view_mode, ViewMode::Grid);

@@ -28,7 +28,11 @@ impl FinderView {
                         .find(|entry| entry.path == path)
                         .map(|entry| (entry.is_dir(), entry.path.clone()));
                     if let Some((is_dir, entry_path)) = found {
-                        if self.in_zip().is_some() {
+                        if self.in_shell() {
+                            if is_dir {
+                                self.open_shell_folder_in_new_tab(&entry_path, cx);
+                            }
+                        } else if self.in_zip().is_some() {
                             if is_dir {
                                 if let Some((archive, _)) = self.in_zip() {
                                     self.open_location_in_new_tab(
@@ -47,7 +51,10 @@ impl FinderView {
                 }
             }
             ContextMenuAction::OpenWith => {
-                if self.in_zip().is_some() {
+                if self.active_left_is_shell() {
+                    self.status_text =
+                        SharedString::from("Open with is not available on portable devices yet");
+                } else if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("Open with is not available inside a ZIP archive");
                 } else if let Some(path) = self.context_menu.target_path.clone() {
@@ -104,6 +111,12 @@ impl FinderView {
             ContextMenuAction::Cut => self.copy_selection(true, cx),
             ContextMenuAction::Paste => self.paste(cx),
             ContextMenuAction::Delete => {
+                if self.active_left_is_shell() {
+                    self.status_text =
+                        SharedString::from("Delete is not available on portable devices yet");
+                    cx.notify();
+                    return;
+                }
                 if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("Delete is not available inside a ZIP archive");
@@ -123,6 +136,12 @@ impl FinderView {
                 }
             }
             ContextMenuAction::Rename => {
+                if self.active_left_is_shell() {
+                    self.status_text =
+                        SharedString::from("Rename is not available on portable devices yet");
+                    cx.notify();
+                    return;
+                }
                 if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("Rename is not available inside a ZIP archive");
@@ -147,7 +166,10 @@ impl FinderView {
                 }
             }
             ContextMenuAction::NewFolder => {
-                if self.in_zip().is_some() {
+                if self.active_left_is_shell() {
+                    self.status_text =
+                        SharedString::from("New folder is not available on portable devices yet");
+                } else if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("New folder is not available inside a ZIP archive");
                 } else {
@@ -159,7 +181,10 @@ impl FinderView {
                 }
             }
             ContextMenuAction::NewFile => {
-                if self.in_zip().is_some() {
+                if self.active_left_is_shell() {
+                    self.status_text =
+                        SharedString::from("New file is not available on portable devices yet");
+                } else if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("New file is not available inside a ZIP archive");
                 } else {
@@ -177,6 +202,25 @@ impl FinderView {
                 }
             }
             ContextMenuAction::Properties => {
+                if self.active_left_is_shell() {
+                    if let Some(target) = self.context_menu.target_path.clone() {
+                        if let Some(entry) = self.shell_items.get(&target).cloned() {
+                            self.open_shell_properties(entry.pidl, entry.name, cx);
+                        } else {
+                            self.status_text =
+                                SharedString::from("Portable item is no longer available");
+                            cx.notify();
+                        }
+                    } else if let Some(crumb) = self.shell_crumbs().and_then(|c| c.last().cloned())
+                    {
+                        self.open_shell_properties(crumb.pidl, crumb.title, cx);
+                    } else {
+                        self.status_text =
+                            SharedString::from("No portable folder available for properties");
+                        cx.notify();
+                    }
+                    return;
+                }
                 // Sin objetivo (clic derecho en área vacía de una carpeta real):
                 // se abren las propiedades de la carpeta actual.
                 let target_path = self.context_menu.target_path.clone().or_else(|| {
@@ -259,6 +303,9 @@ impl FinderView {
     /// - dentro de un ZIP: solo en área vacía, usando la carpeta que contiene el ZIP
     ///   (las entradas internas del ZIP no son rutas reales).
     pub(crate) fn terminal_directory(&self) -> Option<PathBuf> {
+        if self.active_left_is_shell() {
+            return None;
+        }
         if let Location::Zip { archive, .. } = self.current_location() {
             if self.context_menu.target_path.is_some() {
                 return None;
@@ -299,7 +346,7 @@ impl FinderView {
         match action {
             SidebarMenuAction::OpenInNewTab => {
                 if let Some(target) = shell_target.as_deref() {
-                    self.open_shell_shortcut(target, cx);
+                    self.open_shell_target_in_new_tab(target, &favorite.name, cx);
                 } else {
                     let path = favorite.path.clone();
                     if path.is_dir() || (path.is_file() && archive::is_zip_path(&path)) {
@@ -314,7 +361,7 @@ impl FinderView {
             }
             SidebarMenuAction::OpenInNewWindow => {
                 if let Some(target) = shell_target.as_deref() {
-                    self.open_shell_shortcut(target, cx);
+                    self.open_shell_target_in_new_tab(target, &favorite.name, cx);
                 } else {
                     let path = favorite.path.clone();
                     if path.is_dir() || (path.is_file() && archive::is_zip_path(&path)) {

@@ -21,7 +21,10 @@ impl FinderView {
                 self.status_text = SharedString::from("Refreshed");
             }
             ToolbarAction::NewFolder => {
-                if self.in_zip().is_some() {
+                if self.in_shell() {
+                    self.status_text =
+                        SharedString::from("New folder is not available on portable devices yet");
+                } else if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("New folder is not available inside a ZIP archive");
                 } else {
@@ -33,7 +36,10 @@ impl FinderView {
                 }
             }
             ToolbarAction::NewFile => {
-                if self.in_zip().is_some() {
+                if self.in_shell() {
+                    self.status_text =
+                        SharedString::from("New file is not available on portable devices yet");
+                } else if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("New file is not available inside a ZIP archive");
                 } else {
@@ -50,7 +56,10 @@ impl FinderView {
             ToolbarAction::Rename => self.begin_rename_selected(cx),
             ToolbarAction::Delete => {
                 let active_right = self.dual_pane && self.active_pane == ActivePane::Right;
-                if !active_right && self.in_zip().is_some() {
+                if !active_right && self.in_shell() {
+                    self.status_text =
+                        SharedString::from("Delete is not available on portable devices yet");
+                } else if !active_right && self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("Delete is not available inside a ZIP archive");
                 } else {

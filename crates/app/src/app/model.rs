@@ -122,9 +122,25 @@ pub(crate) struct WindowDragState {
 // ─── Tab ──────────────────────────────────────────────────────
 
 #[derive(Clone, PartialEq, Eq)]
+pub(crate) struct ShellCrumb {
+    pub(crate) title: String,
+    /// Absolute shell parsing name for this folder.
+    pub(crate) target: String,
+    /// Absolute PIDL bytes (session-local shell identifier).
+    pub(crate) pidl: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Location {
     Fs(PathBuf),
-    Zip { archive: PathBuf, inner_dir: String },
+    Zip {
+        archive: PathBuf,
+        inner_dir: String,
+    },
+    /// Virtual folder inside a portable shell device (MTP phone, etc.).
+    Shell {
+        crumbs: Vec<ShellCrumb>,
+    },
 }
 
 impl Location {
@@ -148,6 +164,10 @@ impl Location {
                         .to_string()
                 }
             }
+            Location::Shell { crumbs } => crumbs
+                .last()
+                .map(|crumb| crumb.title.clone())
+                .unwrap_or_else(|| "Portable device".to_string()),
         }
     }
 }
@@ -157,6 +177,7 @@ pub(crate) enum CrumbTarget {
     Fs(PathBuf),
     ZipRoot(PathBuf),
     ZipDir(PathBuf, String),
+    Shell(Vec<ShellCrumb>),
 }
 
 pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<(String, CrumbTarget)> {
@@ -205,6 +226,14 @@ pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<(String, CrumbTarget
                 parts.push((
                     part.to_string(),
                     CrumbTarget::ZipDir(archive.clone(), acc_inner.clone()),
+                ));
+            }
+        }
+        Location::Shell { crumbs } => {
+            for index in 0..crumbs.len() {
+                parts.push((
+                    crumbs[index].title.clone(),
+                    CrumbTarget::Shell(crumbs[..=index].to_vec()),
                 ));
             }
         }
@@ -302,6 +331,15 @@ impl Tab {
                         inner_dir: parent_inner,
                     });
                     true
+                }
+            }
+            Location::Shell { mut crumbs } => {
+                if crumbs.len() > 1 {
+                    crumbs.pop();
+                    self.navigate_to_location(Location::Shell { crumbs });
+                    true
+                } else {
+                    false
                 }
             }
         }

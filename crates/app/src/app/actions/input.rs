@@ -648,6 +648,13 @@ impl FinderView {
                 }
                 "enter" => {
                     if let Some(path) = self.get_selected_paths().into_iter().next() {
+                        if self.active_left_is_shell() {
+                            let key = path.to_string_lossy().to_string();
+                            if let Some(entry) = self.shell_items.get(&key).cloned() {
+                                self.open_shell_properties(entry.pidl, entry.name, cx);
+                            }
+                            return;
+                        }
                         if self.in_zip().is_none() {
                             if let Err(error) = open_properties_dialog(&path) {
                                 self.status_text = SharedString::from(format!(
@@ -725,6 +732,12 @@ impl FinderView {
         }
 
         if key == "delete" {
+            if self.active_left_is_shell() {
+                self.status_text =
+                    SharedString::from("Delete is not available on portable devices yet");
+                cx.notify();
+                return;
+            }
             if self.in_zip().is_some() {
                 self.status_text =
                     SharedString::from("Delete is not available inside a ZIP archive");
@@ -746,6 +759,12 @@ impl FinderView {
         }
 
         if key == "f2" {
+            if self.active_left_is_shell() {
+                self.status_text =
+                    SharedString::from("Rename is not available on portable devices yet");
+                cx.notify();
+                return;
+            }
             if self.in_zip().is_some() {
                 self.status_text =
                     SharedString::from("Rename is not available inside a ZIP archive");

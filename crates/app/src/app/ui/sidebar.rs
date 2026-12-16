@@ -42,6 +42,8 @@ impl FinderView {
                 let pinned = fav.pinned;
                 let fav_shell_target = fav.shell_target.clone();
                 let fav_shell_target_middle = fav.shell_target.clone();
+                let fav_name_middle = fav.name.clone();
+                let fav_name_click = fav.name.clone();
                 let drive_info = favorite_drive_info(fav);
                 let drop_hover = drop_hover_index == Some(fav_index);
                 let base = div()
@@ -75,7 +77,7 @@ impl FinderView {
                         gpui::MouseButton::Middle,
                         cx.listener(move |this, _: &gpui::MouseDownEvent, _, cx| {
                             if let Some(target) = fav_shell_target_middle.as_deref() {
-                                this.open_shell_shortcut(target, cx);
+                                this.open_shell_target_in_new_tab(target, &fav_name_middle, cx);
                             } else {
                                 this.open_in_new_tab(fav_path_new_tab.clone(), cx);
                             }
@@ -102,7 +104,7 @@ impl FinderView {
                             return;
                         }
                         if let Some(target) = fav_shell_target.as_deref() {
-                            this.open_shell_shortcut(target, cx);
+                            this.navigate_to_shell_target(target, &fav_name_click, cx);
                         } else {
                             this.navigate_to(fav_path.clone(), cx);
                         }

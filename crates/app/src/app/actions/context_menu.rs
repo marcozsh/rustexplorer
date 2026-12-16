@@ -110,38 +110,8 @@ impl FinderView {
             ContextMenuAction::Copy => self.copy_selection(false, cx),
             ContextMenuAction::Cut => self.copy_selection(true, cx),
             ContextMenuAction::Paste => self.paste(cx),
-            ContextMenuAction::Delete => {
-                if self.active_left_is_shell() {
-                    self.status_text =
-                        SharedString::from("Delete is not available on portable devices yet");
-                    cx.notify();
-                    return;
-                }
-                if self.in_zip().is_some() {
-                    self.status_text =
-                        SharedString::from("Delete is not available inside a ZIP archive");
-                    cx.notify();
-                    return;
-                }
-                let paths = self.get_selected_paths();
-                if !paths.is_empty() {
-                    let result = ops::delete_items(&paths);
-                    self.status_text = if result.success {
-                        SharedString::from(format!("Deleted {} items", result.files_affected))
-                    } else {
-                        SharedString::from(format!("Delete failed: {}", result.errors.join(", ")))
-                    };
-                    self.clear_active_selection();
-                    self.refresh_active_listing();
-                }
-            }
+            ContextMenuAction::Delete => self.delete_active_selection(cx),
             ContextMenuAction::Rename => {
-                if self.active_left_is_shell() {
-                    self.status_text =
-                        SharedString::from("Rename is not available on portable devices yet");
-                    cx.notify();
-                    return;
-                }
                 if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("Rename is not available inside a ZIP archive");
@@ -166,10 +136,7 @@ impl FinderView {
                 }
             }
             ContextMenuAction::NewFolder => {
-                if self.active_left_is_shell() {
-                    self.status_text =
-                        SharedString::from("New folder is not available on portable devices yet");
-                } else if self.in_zip().is_some() {
+                if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("New folder is not available inside a ZIP archive");
                 } else {
@@ -183,7 +150,7 @@ impl FinderView {
             ContextMenuAction::NewFile => {
                 if self.active_left_is_shell() {
                     self.status_text =
-                        SharedString::from("New file is not available on portable devices yet");
+                        SharedString::from("New files are not supported on portable devices");
                 } else if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("New file is not available inside a ZIP archive");
@@ -224,8 +191,10 @@ impl FinderView {
                 // Sin objetivo (clic derecho en área vacía de una carpeta real):
                 // se abren las propiedades de la carpeta actual.
                 let target_path = self.context_menu.target_path.clone().or_else(|| {
-                    if self.in_zip().is_none() {
-                        let current = self.current_path();
+                    if self.in_zip().is_none()
+                        || (self.dual_pane && self.active_pane == ActivePane::Right)
+                    {
+                        let current = self.active_directory_path();
                         if current.is_dir() {
                             return Some(current.to_string_lossy().to_string());
                         }
@@ -266,7 +235,10 @@ impl FinderView {
             ContextMenuAction::TagPurple => self.set_tag_for_selected(TagColor::Purple),
             ContextMenuAction::TagRemove => self.remove_tag_for_selected(),
             ContextMenuAction::BulkRename => {
-                if self.in_zip().is_some() {
+                if self.active_left_is_shell() {
+                    self.status_text =
+                        SharedString::from("Bulk rename is not available on portable devices");
+                } else if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("Bulk rename is not available inside a ZIP archive");
                 } else if !self.current_selected().is_empty() {
@@ -279,7 +251,10 @@ impl FinderView {
                 }
             }
             ContextMenuAction::SearchContent => {
-                if self.in_zip().is_some() {
+                if self.active_left_is_shell() {
+                    self.status_text =
+                        SharedString::from("Content search is not available on portable devices");
+                } else if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("Content search is not available inside a ZIP archive");
                 } else {
@@ -322,7 +297,7 @@ impl FinderView {
             let path = PathBuf::from(target);
             return if path.is_dir() { Some(path) } else { None };
         }
-        let current = self.current_path();
+        let current = self.active_directory_path();
         if current.is_dir() {
             Some(current)
         } else {
@@ -404,7 +379,13 @@ impl FinderView {
             }
             SidebarMenuAction::Properties => {
                 if let Some(target) = shell_target.as_deref() {
-                    self.open_shell_shortcut_with_verb(target, "properties", cx);
+                    match portable::pidl_from_target(target) {
+                        Ok(pidl) => self.open_shell_properties(pidl, favorite.name.clone(), cx),
+                        Err(error) => {
+                            self.status_text =
+                                SharedString::from(format!("Could not open properties: {}", error));
+                        }
+                    }
                 } else if let Err(error) = open_properties_dialog(&favorite.path) {
                     self.status_text =
                         SharedString::from(format!("Could not open properties: {}", error));

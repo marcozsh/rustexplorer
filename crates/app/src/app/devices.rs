@@ -209,57 +209,6 @@ fn try_enumerate_portable_devices() -> Result<Vec<PortableDevice>, String> {
     Ok(Vec::new())
 }
 
-/// Open a shell parsing name (portable device) with the given verb, e.g. `open`
-/// or `properties`. Runs on the calling thread; call it from a background task.
-#[cfg(target_os = "windows")]
-pub(crate) fn open_shell_item(target: &str, verb: &str) -> Result<(), String> {
-    use std::ffi::c_void;
-    use windows::core::PCWSTR;
-    use windows::Win32::System::Com::{
-        CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED,
-        COINIT_DISABLE_OLE1DDE,
-    };
-    use windows::Win32::UI::Shell::{
-        SHParseDisplayName, ShellExecuteExW, SEE_MASK_IDLIST, SHELLEXECUTEINFOW,
-    };
-
-    let com_status =
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-    let mut pidl: *mut windows::Win32::UI::Shell::Common::ITEMIDLIST = std::ptr::null_mut();
-    let result = (|| -> Result<(), String> {
-        let parse_wide: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
-        unsafe { SHParseDisplayName(PCWSTR(parse_wide.as_ptr()), None, &mut pidl, 0, None) }
-            .map_err(|error| format!("SHParseDisplayName: {}", error))?;
-
-        let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
-        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
-        info.fMask = SEE_MASK_IDLIST;
-        let verb_wide: Vec<u16> = verb.encode_utf16().chain(std::iter::once(0)).collect();
-        info.lpVerb = PCWSTR(verb_wide.as_ptr());
-        info.lpIDList = pidl as *mut c_void;
-        info.nShow = 1; // SW_SHOWNORMAL
-        unsafe { ShellExecuteExW(&mut info) }
-            .map_err(|error| format!("ShellExecuteExW({}): {}", verb, error))?;
-        Ok(())
-    })();
-    if !pidl.is_null() {
-        unsafe {
-            CoTaskMemFree(Some(pidl as *const c_void));
-        }
-    }
-    if com_status.0 >= 0 {
-        unsafe {
-            CoUninitialize();
-        }
-    }
-    result
-}
-
-#[cfg(not(target_os = "windows"))]
-pub(crate) fn open_shell_item(_target: &str, _verb: &str) -> Result<(), String> {
-    Err("Shell items are only supported on Windows".to_string())
-}
-
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     #[test]

@@ -264,7 +264,7 @@ impl FinderView {
         };
         let ext_upper = extension.to_uppercase();
         let allow_thumbnails = self.in_zip().is_none() && !self.in_shell();
-        let pointer_drag = if is_parent || self.in_zip().is_some() || self.in_shell() {
+        let pointer_drag = if is_parent || self.in_zip().is_some() {
             None
         } else {
             Some(PointerDrag {
@@ -478,7 +478,7 @@ impl FinderView {
                 theme.bg_primary
             };
             let allow_thumbnails = self.in_zip().is_none() && !self.in_shell();
-            let pointer_drag = if is_parent || self.in_zip().is_some() || self.in_shell() {
+            let pointer_drag = if is_parent || self.in_zip().is_some() {
                 None
             } else {
                 Some(PointerDrag {

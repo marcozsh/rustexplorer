@@ -79,11 +79,20 @@ impl DragEffect {
     }
 }
 
+/// Resolved drop folder: a real filesystem path or a portable shell folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DropFolder {
+    Local(PathBuf),
+    Shell { target: String, pidl: Vec<u8> },
+}
+
 /// Resolved drop location under the pointer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DropDestination {
-    /// A folder row/card, or a favorite in the sidebar.
+    /// A local folder row/card.
     Folder(PathBuf),
+    /// A folder row/card inside a portable device (MTP phone, etc.).
+    ShellFolder { target: String, pidl: Vec<u8> },
     /// Empty area of a file pane (left or right): drop into that pane's current folder.
     Pane(ActivePane),
     /// A sidebar favorite row (index into `favorites`).
@@ -98,6 +107,9 @@ pub(crate) struct FileDragState {
     pub(crate) paths: Vec<PathBuf>,
     pub(crate) label: String,
     pub(crate) source_pane: ActivePane,
+    /// True when the dragged items are portable shell entries (parsed from
+    /// `shell_items`); false when `paths` are filesystem paths.
+    pub(crate) source_shell: bool,
     /// When the drag started on an unselected item, select only it once dragging begins.
     pub(crate) select_only: Option<String>,
     pub(crate) start: gpui::Point<gpui::Pixels>,
@@ -478,10 +490,18 @@ impl Default for SidebarMenuState {
 
 // ─── Operation State ──────────────────────────────────────────
 
+#[derive(Clone)]
+pub(crate) struct ShellClipItem {
+    pub(crate) target: String,
+    pub(crate) pidl: Vec<u8>,
+}
+
 pub(crate) enum OperationMode {
     None,
     Copy(Vec<PathBuf>),
     Cut(Vec<PathBuf>),
+    CopyShell(Vec<ShellClipItem>),
+    CutShell(Vec<ShellClipItem>),
 }
 
 // ─── Rename / Create / Bulk Rename ───────────────────────────

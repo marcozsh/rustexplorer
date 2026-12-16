@@ -502,18 +502,20 @@ impl FinderView {
         } else {
             "📦 Extract here"
         };
-        let ctx_can_copy = ctx_sel_count > 0 && !context_in_zip && !context_in_shell;
-        let ctx_can_paste = ctx_has_clipboard && !context_in_zip && !context_in_shell;
-        let ctx_can_delete = ctx_sel_count > 0 && !context_in_zip && !context_in_shell;
-        let ctx_can_rename = ctx_has_target && !context_in_zip && !context_in_shell;
-        let ctx_can_create =
-            !context_in_zip && !context_in_shell && (!ctx_has_target || ctx_is_dir);
+        let ctx_can_copy = ctx_sel_count > 0 && !context_in_zip;
+        let ctx_can_paste = ctx_has_clipboard && !context_in_zip;
+        let ctx_can_delete = ctx_sel_count > 0 && !context_in_zip;
+        let ctx_can_rename = ctx_has_target && !context_in_zip;
+        let ctx_can_create = !context_in_zip && (!ctx_has_target || ctx_is_dir);
+        let ctx_can_new_file = ctx_can_create && !context_in_shell;
         let ctx_can_bulk = ctx_sel_count > 0 && !context_in_zip && !context_in_shell;
         let ctx_can_search = !context_in_zip && !context_in_shell;
         let ctx_can_tag = ctx_sel_count > 0 && !context_in_zip && !context_in_shell;
         // En área vacía de una carpeta real también se ofrecen las propiedades de la carpeta actual.
-        let ctx_empty_folder_props =
-            !ctx_has_target && !context_in_zip && !context_in_shell && self.current_path().is_dir();
+        let ctx_empty_folder_props = !ctx_has_target
+            && !context_in_zip
+            && !context_in_shell
+            && self.active_directory_path().is_dir();
         let ctx_can_info = ctx_has_target || ctx_empty_folder_props || context_in_shell;
 
         let any_primary = ctx_can_open
@@ -704,12 +706,14 @@ impl FinderView {
                                 cx,
                                 ContextMenuAction::NewFolder,
                             ))
-                            .child(ctx_item(
-                                "📄 New file",
-                                theme,
-                                cx,
-                                ContextMenuAction::NewFile,
-                            ))
+                            .when(ctx_can_new_file, |this| {
+                                this.child(ctx_item(
+                                    "📄 New file",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::NewFile,
+                                ))
+                            })
                         })
                         .when(any_create && any_after_create, |this| {
                             this.child(ctx_sep(theme))

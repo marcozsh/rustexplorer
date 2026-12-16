@@ -466,6 +466,15 @@ impl FinderView {
             _ => None,
         }
     }
+    /// Folder of the active pane for filesystem operations (right dual pane
+    /// uses its own folder even when the left pane is a shell/ZIP location).
+    pub(crate) fn active_directory_path(&self) -> PathBuf {
+        if self.dual_pane && self.active_pane == ActivePane::Right {
+            self.right_path.clone()
+        } else {
+            self.current_path()
+        }
+    }
     fn current_path(&self) -> PathBuf {
         match &self.active_tab().location {
             Location::Fs(path) => path.clone(),

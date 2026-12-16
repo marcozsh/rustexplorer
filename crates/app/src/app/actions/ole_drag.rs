@@ -68,6 +68,24 @@ fn is_drag_image_format(format: *const FORMATETC) -> bool {
     format_id(format) == Some(drag_image_clipboard_format())
 }
 
+/// Registered clipboard format `Shell IDList Array` (CIDA) used by shell
+/// drag sources for items that have no filesystem path (MTP devices, etc.).
+fn shell_idlist_format() -> u16 {
+    static FORMAT: OnceLock<u16> = OnceLock::new();
+    *FORMAT.get_or_init(|| {
+        let name: Vec<u16> = "Shell IDList Array\0".encode_utf16().collect();
+        unsafe {
+            windows::Win32::System::DataExchange::RegisterClipboardFormatW(windows::core::PCWSTR(
+                name.as_ptr(),
+            )) as u16
+        }
+    })
+}
+
+fn is_shell_idlist_format(format: *const FORMATETC) -> bool {
+    format_id(format) == Some(shell_idlist_format())
+}
+
 fn hglobal_from_bytes(bytes: &[u8]) -> Result<windows::Win32::Foundation::HGLOBAL> {
     unsafe {
         let handle = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, bytes.len().max(1))?;
@@ -111,6 +129,10 @@ fn hdrop_hglobal(paths: &[PathBuf]) -> Result<windows::Win32::Foundation::HGLOBA
 #[implement(IDataObject)]
 struct FileDataObjectImpl {
     paths: Vec<PathBuf>,
+    /// Parent folder PIDL for portable-device items (served as a CIDA blob).
+    shell_parent_pidl: Vec<u8>,
+    /// Absolute item PIDLs for portable-device items (served as a CIDA blob).
+    shell_pidls: Vec<Vec<u8>>,
     /// Raw `DragImageBits` blob supplied by `IDragSourceHelper::InitializeFromBitmap`.
     drag_image_bits: Arc<Mutex<Option<Vec<u8>>>>,
 }
@@ -119,7 +141,19 @@ struct FileDataObjectImpl {
 impl IDataObject_Impl for FileDataObjectImpl_Impl {
     fn GetData(&self, pformatetc: *const FORMATETC) -> Result<STGMEDIUM> {
         let hglobal = if is_hdrop_format(pformatetc) {
+            if self.paths.is_empty() {
+                return Err(Error::new(DV_E_FORMATETC, ""));
+            }
             hdrop_hglobal(&self.paths)?
+        } else if is_shell_idlist_format(pformatetc) {
+            if self.shell_pidls.is_empty() {
+                return Err(Error::new(DV_E_FORMATETC, ""));
+            }
+            let bytes = super::super::portable::build_shell_idlist_array(
+                &self.shell_parent_pidl,
+                &self.shell_pidls,
+            );
+            hglobal_from_bytes(&bytes)?
         } else if is_drag_image_format(pformatetc) {
             let bytes = self
                 .drag_image_bits
@@ -144,7 +178,17 @@ impl IDataObject_Impl for FileDataObjectImpl_Impl {
 
     fn QueryGetData(&self, pformatetc: *const FORMATETC) -> HRESULT {
         if is_hdrop_format(pformatetc) {
-            S_OK
+            if self.paths.is_empty() {
+                DV_E_FORMATETC
+            } else {
+                S_OK
+            }
+        } else if is_shell_idlist_format(pformatetc) {
+            if self.shell_pidls.is_empty() {
+                DV_E_FORMATETC
+            } else {
+                S_OK
+            }
         } else if is_drag_image_format(pformatetc) {
             let has_bits = self
                 .drag_image_bits
@@ -226,7 +270,17 @@ impl IDataObject_Impl for FileDataObjectImpl_Impl {
         if dwdirection != DATADIR_GET.0 as u32 {
             return Err(Error::new(E_NOTIMPL, ""));
         }
-        let mut formats = vec![(CF_HDROP.0, DVASPECT_CONTENT.0, TYMED_HGLOBAL.0 as u32)];
+        let mut formats = Vec::new();
+        if !self.paths.is_empty() {
+            formats.push((CF_HDROP.0, DVASPECT_CONTENT.0, TYMED_HGLOBAL.0 as u32));
+        }
+        if !self.shell_pidls.is_empty() {
+            formats.push((
+                shell_idlist_format(),
+                DVASPECT_CONTENT.0,
+                TYMED_HGLOBAL.0 as u32,
+            ));
+        }
         let has_bits = self
             .drag_image_bits
             .lock()
@@ -394,9 +448,11 @@ fn png_to_hbitmap(png: &[u8]) -> Option<(HBITMAP, u32, u32)> {
 /// Run the blocking OLE drag loop on the calling (UI) thread.
 pub(crate) fn run_drag(
     paths: Vec<PathBuf>,
+    shell_parent_pidl: Vec<u8>,
+    shell_pidls: Vec<Vec<u8>>,
     drag_image_png: Vec<u8>,
 ) -> std::result::Result<DragOutcome, String> {
-    if paths.is_empty() {
+    if paths.is_empty() && shell_pidls.is_empty() {
         return Err("No files to drag".to_string());
     }
     for path in &paths {
@@ -407,6 +463,8 @@ pub(crate) fn run_drag(
     let drag_image_bits = Arc::new(Mutex::new(None));
     let data_object: IDataObject = FileDataObjectImpl {
         paths,
+        shell_parent_pidl,
+        shell_pidls,
         drag_image_bits,
     }
     .into();

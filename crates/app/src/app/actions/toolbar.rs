@@ -21,10 +21,7 @@ impl FinderView {
                 self.status_text = SharedString::from("Refreshed");
             }
             ToolbarAction::NewFolder => {
-                if self.in_shell() {
-                    self.status_text =
-                        SharedString::from("New folder is not available on portable devices yet");
-                } else if self.in_zip().is_some() {
+                if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("New folder is not available inside a ZIP archive");
                 } else {
@@ -38,7 +35,7 @@ impl FinderView {
             ToolbarAction::NewFile => {
                 if self.in_shell() {
                     self.status_text =
-                        SharedString::from("New file is not available on portable devices yet");
+                        SharedString::from("New files are not supported on portable devices");
                 } else if self.in_zip().is_some() {
                     self.status_text =
                         SharedString::from("New file is not available inside a ZIP archive");
@@ -54,31 +51,7 @@ impl FinderView {
             ToolbarAction::Copy => self.copy_selection(false, cx),
             ToolbarAction::Paste => self.paste(cx),
             ToolbarAction::Rename => self.begin_rename_selected(cx),
-            ToolbarAction::Delete => {
-                let active_right = self.dual_pane && self.active_pane == ActivePane::Right;
-                if !active_right && self.in_shell() {
-                    self.status_text =
-                        SharedString::from("Delete is not available on portable devices yet");
-                } else if !active_right && self.in_zip().is_some() {
-                    self.status_text =
-                        SharedString::from("Delete is not available inside a ZIP archive");
-                } else {
-                    let paths = self.get_selected_paths();
-                    if !paths.is_empty() {
-                        let result = ops::delete_items(&paths);
-                        self.status_text = if result.success {
-                            SharedString::from(format!("Deleted {} items", result.files_affected))
-                        } else {
-                            SharedString::from(format!(
-                                "Delete failed: {}",
-                                result.errors.join(", ")
-                            ))
-                        };
-                        self.clear_active_selection();
-                        self.refresh_active_listing();
-                    }
-                }
-            }
+            ToolbarAction::Delete => self.delete_active_selection(cx),
             ToolbarAction::ToggleSortMenu => {
                 self.sort_menu_visible = !self.sort_menu_visible;
                 self.new_menu_visible = false;

@@ -9,6 +9,14 @@ use std::path::{Path, PathBuf};
 
 use crate::app::app_data_dir;
 
+/// One side of a shell file operation: a filesystem path or an absolute PIDL
+/// inside a portable device (MTP phone, etc.).
+#[derive(Clone)]
+pub(crate) enum IoLocation {
+    Local(PathBuf),
+    Shell(Vec<u8>),
+}
+
 #[derive(Clone)]
 pub(crate) struct ShellEntry {
     pub(crate) name: String,
@@ -28,18 +36,21 @@ pub(crate) struct ShellEntry {
 mod imp {
     use super::*;
     use std::ffi::c_void;
+    use windows::core::GUID;
     use windows::core::{Interface, PCWSTR};
     use windows::Win32::Foundation::{FILETIME, HWND, PROPERTYKEY};
     use windows::Win32::Storage::EnhancedStorage::{PKEY_DateModified, PKEY_Size};
+    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
     use windows::Win32::System::Com::{
-        CoInitializeEx, CoTaskMemAlloc, CoTaskMemFree, CoUninitialize, IStream,
-        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+        CoCreateInstance, CoInitializeEx, CoTaskMemAlloc, CoTaskMemFree, CoUninitialize, IStream,
+        CLSCTX_ALL, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
     };
     use windows::Win32::System::SystemServices::{SFGAO_FLAGS, SFGAO_FOLDER, SFGAO_HIDDEN};
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
-        ILCombine, ILFree, ILGetSize, IShellFolder, IShellItem, IShellItem2,
-        SHCreateItemFromIDList, SHCreateShellItem, SHGetDesktopFolder, SHParseDisplayName,
+        IFileOperation, IFileOperationProgressSink, ILCombine, ILFree, ILGetSize, IShellFolder,
+        IShellItem, IShellItem2, SHCreateItemFromIDList, SHCreateItemFromParsingName,
+        SHCreateShellItem, SHGetDesktopFolder, SHParseDisplayName, FILEOPERATION_FLAGS, FOF_NO_UI,
         SHCONTF_FOLDERS, SHCONTF_NONFOLDERS, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY,
     };
 
@@ -244,8 +255,8 @@ mod imp {
         hr.0 >= 0
     }
 
-    fn stream_to_file(entry: &ShellEntry, destination: &Path) -> Result<u64, String> {
-        let pidl = PidlMem::from_bytes(&entry.pidl)?;
+    fn stream_pidl_to_file(pidl_bytes: &[u8], destination: &Path) -> Result<u64, String> {
+        let pidl = PidlMem::from_bytes(pidl_bytes)?;
         let item: IShellItem = unsafe {
             SHCreateItemFromIDList(pidl.as_ptr())
                 .map_err(|error| format!("SHCreateItemFromIDList: {}", error))?
@@ -281,35 +292,68 @@ mod imp {
         Ok(total)
     }
 
+    fn shell_item_info(pidl_bytes: &[u8]) -> Result<(String, bool, u64), String> {
+        let pidl = PidlMem::from_bytes(pidl_bytes)?;
+        let item: IShellItem = unsafe {
+            SHCreateItemFromIDList(pidl.as_ptr())
+                .map_err(|error| format!("SHCreateItemFromIDList: {}", error))?
+        };
+        let attributes = unsafe {
+            item.GetAttributes(SFGAO_FLAGS(SFGAO_FOLDER.0))
+                .map_err(|error| format!("GetAttributes: {}", error))?
+        };
+        let is_dir = attributes.0 & SFGAO_FOLDER.0 != 0;
+        let display = unsafe {
+            item.GetDisplayName(SIGDN_NORMALDISPLAY)
+                .map_err(|error| format!("GetDisplayName: {}", error))?
+        };
+        let name = pwstr_to_string(display);
+        unsafe {
+            CoTaskMemFree(Some(display.0 as *const c_void));
+        }
+        let mut size = 0u64;
+        if let Ok(item2) = item.cast::<IShellItem2>() {
+            if let Ok(value) = unsafe { item2.GetUInt64(&PKEY_Size as *const PROPERTYKEY) } {
+                size = value;
+            }
+        }
+        Ok((name, is_dir, size))
+    }
+
+    fn extract_pidl_to_cache(
+        pidl_bytes: &[u8],
+        name: &str,
+        size_hint: u64,
+    ) -> Result<PathBuf, String> {
+        let cache_root = app_data_dir().join("portable_cache");
+        let hash = fnv1a(pidl_bytes);
+        let folder = cache_root.join(format!("{:016x}", hash));
+        std::fs::create_dir_all(&folder).map_err(|error| format!("create cache dir: {}", error))?;
+        let file_name = sanitize_file_name(name);
+        let destination = folder.join(file_name);
+        if size_hint > 0
+            && destination
+                .metadata()
+                .map(|metadata| metadata.len() == size_hint)
+                .unwrap_or(false)
+        {
+            return Ok(destination);
+        }
+        let temp = destination.with_extension("part");
+        stream_pidl_to_file(pidl_bytes, &temp)?;
+        if destination.exists() {
+            let _ = std::fs::remove_file(&destination);
+        }
+        std::fs::rename(&temp, &destination)
+            .map_err(|error| format!("rename cache file: {}", error))?;
+        Ok(destination)
+    }
+
     /// Extract a portable shell item to a local cache file (same directory name
     /// keeps the original file name for previews and default apps).
     pub(crate) fn extract_to_cache(entry: &ShellEntry) -> Result<PathBuf, String> {
         let com = ensure_com();
-        let result = (|| -> Result<PathBuf, String> {
-            let cache_root = app_data_dir().join("portable_cache");
-            let hash = fnv1a(entry.target.as_bytes());
-            let folder = cache_root.join(format!("{:016x}", hash));
-            std::fs::create_dir_all(&folder)
-                .map_err(|error| format!("create cache dir: {}", error))?;
-            let file_name = sanitize_file_name(&entry.name);
-            let destination = folder.join(file_name);
-            if entry.size > 0
-                && destination
-                    .metadata()
-                    .map(|metadata| metadata.len() == entry.size)
-                    .unwrap_or(false)
-            {
-                return Ok(destination);
-            }
-            let temp = destination.with_extension("part");
-            stream_to_file(entry, &temp)?;
-            if destination.exists() {
-                let _ = std::fs::remove_file(&destination);
-            }
-            std::fs::rename(&temp, &destination)
-                .map_err(|error| format!("rename cache file: {}", error))?;
-            Ok(destination)
-        })();
+        let result = extract_pidl_to_cache(&entry.pidl, &entry.name, entry.size);
         if com {
             unsafe {
                 CoUninitialize();
@@ -345,6 +389,290 @@ mod imp {
         result
     }
 
+    const CLSID_FILE_OPERATION: GUID = GUID::from_u128(0x3ad05575_8857_4850_9277_11b85bdb8e09);
+
+    fn wide_terminated(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    fn item_from_location(location: &IoLocation) -> Result<IShellItem, String> {
+        match location {
+            IoLocation::Local(path) => {
+                let wide = wide_terminated(&path.to_string_lossy());
+                unsafe {
+                    SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None).map_err(|error| {
+                        format!("SHCreateItemFromParsingName({}): {}", path.display(), error)
+                    })
+                }
+            }
+            IoLocation::Shell(pidl_bytes) => {
+                let pidl = PidlMem::from_bytes(pidl_bytes)?;
+                unsafe {
+                    SHCreateItemFromIDList(pidl.as_ptr())
+                        .map_err(|error| format!("SHCreateItemFromIDList: {}", error))
+                }
+            }
+        }
+    }
+
+    /// Run a queued shell operation (`IFileOperation`) on an STA thread with no
+    /// confirmation/error UI and wait for it to finish.
+    fn run_file_operation<F>(queue: F) -> Result<(), String>
+    where
+        F: FnOnce(&IFileOperation) -> Result<(), String>,
+    {
+        static FILE_OP_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let com = ensure_com();
+        let _guard = FILE_OP_LOCK
+            .lock()
+            .map_err(|_| "Shell operation lock poisoned".to_string())?;
+        let result = (|| -> Result<(), String> {
+            let operation: IFileOperation = unsafe {
+                CoCreateInstance(&CLSID_FILE_OPERATION, None, CLSCTX_ALL)
+                    .map_err(|error| format!("CoCreateInstance(FileOperation): {}", error))?
+            };
+            unsafe {
+                operation
+                    .SetOperationFlags(FILEOPERATION_FLAGS(FOF_NO_UI.0))
+                    .map_err(|error| format!("SetOperationFlags: {}", error))?;
+            }
+            queue(&operation)?;
+            unsafe {
+                operation
+                    .PerformOperations()
+                    .map_err(|error| format!("PerformOperations: {}", error))?;
+                let aborted = operation
+                    .GetAnyOperationsAborted()
+                    .map_err(|error| format!("GetAnyOperationsAborted: {}", error))?;
+                if aborted.as_bool() {
+                    return Err("Operation was aborted or failed".to_string());
+                }
+            }
+            Ok(())
+        })();
+        if com {
+            unsafe {
+                CoUninitialize();
+            }
+        }
+        result
+    }
+
+    /// Copy or move filesystem paths and/or shell PIDL items into a local
+    /// folder or a portable shell folder.
+    pub(crate) fn transfer_items(
+        sources: &[IoLocation],
+        destination: &IoLocation,
+        move_items: bool,
+    ) -> Result<(), String> {
+        if sources.is_empty() {
+            return Err("No items to transfer".to_string());
+        }
+        // MTP folders do not support server-side CopyItem between two locations
+        // on the same device. Fall back to streaming the file to the local cache
+        // and uploading it into the destination folder.
+        if !move_items
+            && matches!(destination, IoLocation::Shell(_))
+            && sources
+                .iter()
+                .all(|source| matches!(source, IoLocation::Shell(_)))
+        {
+            let IoLocation::Shell(destination_pidl) = destination else {
+                unreachable!()
+            };
+            for source in sources {
+                let IoLocation::Shell(source_pidl) = source else {
+                    unreachable!()
+                };
+                let (name, is_dir, size) = shell_item_info(source_pidl)?;
+                if is_dir {
+                    return Err(
+                        "Copying folders between locations on the portable device is not supported; move it instead"
+                            .to_string(),
+                    );
+                }
+                let com = ensure_com();
+                let cached = extract_pidl_to_cache(source_pidl, &name, size);
+                if com {
+                    unsafe {
+                        CoUninitialize();
+                    }
+                }
+                let cached = cached?;
+                let local_source = IoLocation::Local(cached);
+                let destination_owned = IoLocation::Shell(destination_pidl.clone());
+                run_file_operation(|operation| {
+                    let source_item = item_from_location(&local_source)?;
+                    let destination_item = item_from_location(&destination_owned)?;
+                    unsafe {
+                        operation
+                            .CopyItem(
+                                &source_item,
+                                &destination_item,
+                                PCWSTR::null(),
+                                None::<&IFileOperationProgressSink>,
+                            )
+                            .map_err(|error| format!("CopyItem: {}", error))?;
+                    }
+                    Ok(())
+                })?;
+            }
+            return Ok(());
+        }
+        run_file_operation(|operation| {
+            let destination_item = item_from_location(destination)?;
+            for source in sources {
+                let source_item = item_from_location(source)?;
+                unsafe {
+                    if move_items {
+                        operation
+                            .MoveItem(
+                                &source_item,
+                                &destination_item,
+                                PCWSTR::null(),
+                                None::<&IFileOperationProgressSink>,
+                            )
+                            .map_err(|error| format!("MoveItem: {}", error))?;
+                    } else {
+                        operation
+                            .CopyItem(
+                                &source_item,
+                                &destination_item,
+                                PCWSTR::null(),
+                                None::<&IFileOperationProgressSink>,
+                            )
+                            .map_err(|error| format!("CopyItem: {}", error))?;
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn delete_shell_items(pidls: &[Vec<u8>]) -> Result<(), String> {
+        if pidls.is_empty() {
+            return Err("No items to delete".to_string());
+        }
+        run_file_operation(|operation| {
+            for pidl_bytes in pidls {
+                let pidl = PidlMem::from_bytes(pidl_bytes)?;
+                let item: IShellItem = unsafe {
+                    SHCreateItemFromIDList(pidl.as_ptr())
+                        .map_err(|error| format!("SHCreateItemFromIDList: {}", error))?
+                };
+                unsafe {
+                    operation
+                        .DeleteItem(&item, None::<&IFileOperationProgressSink>)
+                        .map_err(|error| format!("DeleteItem: {}", error))?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn rename_shell_item(pidl_bytes: &[u8], new_name: &str) -> Result<(), String> {
+        if new_name.trim().is_empty() || new_name.contains(['\\', '/']) {
+            return Err("Invalid name".to_string());
+        }
+        let wide = wide_terminated(new_name);
+        run_file_operation(|operation| {
+            let pidl = PidlMem::from_bytes(pidl_bytes)?;
+            let item: IShellItem = unsafe {
+                SHCreateItemFromIDList(pidl.as_ptr())
+                    .map_err(|error| format!("SHCreateItemFromIDList: {}", error))?
+            };
+            unsafe {
+                operation
+                    .RenameItem(
+                        &item,
+                        PCWSTR(wide.as_ptr()),
+                        None::<&IFileOperationProgressSink>,
+                    )
+                    .map_err(|error| format!("RenameItem: {}", error))?;
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn new_shell_folder(parent_pidl: &[u8], name: &str) -> Result<(), String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() || trimmed.contains(['\\', '/']) {
+            return Err("Invalid name".to_string());
+        }
+        let wide = wide_terminated(trimmed);
+        run_file_operation(|operation| {
+            let parent = PidlMem::from_bytes(parent_pidl)?;
+            let folder: IShellItem = unsafe {
+                SHCreateItemFromIDList(parent.as_ptr())
+                    .map_err(|error| format!("SHCreateItemFromIDList: {}", error))?
+            };
+            unsafe {
+                operation
+                    .NewItem(
+                        &folder,
+                        FILE_ATTRIBUTE_DIRECTORY.0,
+                        PCWSTR(wide.as_ptr()),
+                        PCWSTR::null(),
+                        None::<&IFileOperationProgressSink>,
+                    )
+                    .map_err(|error| format!("NewItem: {}", error))?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Build a `CFSTR_SHELLIDLIST` (`CIDA`) blob for dragging portable shell
+    /// items to other shell targets (Explorer, desktop, etc.). `parent_pidl`
+    /// is the absolute PIDL of the folder containing the items; when empty the
+    /// desktop root is used. Each item PIDL is converted to a child PIDL
+    /// relative to that parent when possible.
+    pub(crate) fn build_shell_idlist_array(parent_pidl: &[u8], item_pidls: &[Vec<u8>]) -> Vec<u8> {
+        // Parent PIDL: an actual folder PIDL, or the empty desktop root ITEMIDLIST
+        // (just the two-byte terminator).
+        let parent: Vec<u8> = if parent_pidl.len() > 2 {
+            parent_pidl.to_vec()
+        } else {
+            vec![0, 0]
+        };
+        let prefix = if parent.len() > 2 {
+            &parent[..parent.len() - 2]
+        } else {
+            &[][..]
+        };
+        let children: Vec<Vec<u8>> = item_pidls
+            .iter()
+            .map(|pidl| {
+                if !prefix.is_empty() && pidl.starts_with(prefix) && pidl.len() > prefix.len() {
+                    pidl[prefix.len()..].to_vec()
+                } else {
+                    pidl.clone()
+                }
+            })
+            .collect();
+        // `cidl` counts only the relative item PIDLs; aoffset has cidl + 1 entries
+        // (index 0 is the parent folder PIDL, 1..=cidl are the item PIDLs).
+        let cidl = children.len();
+        let header_len = 4 + 4 * (cidl + 1);
+        let mut offset = header_len;
+        let mut offsets = Vec::with_capacity(cidl + 1);
+        offsets.push(offset);
+        offset += parent.len();
+        for pidl in &children {
+            offsets.push(offset);
+            offset += pidl.len();
+        }
+        let mut buffer = Vec::with_capacity(offset);
+        buffer.extend_from_slice(&(cidl as u32).to_le_bytes());
+        for value in offsets {
+            buffer.extend_from_slice(&(value as u32).to_le_bytes());
+        }
+        buffer.extend_from_slice(&parent);
+        for pidl in &children {
+            buffer.extend_from_slice(pidl);
+        }
+        buffer
+    }
+
     fn sanitize_file_name(name: &str) -> String {
         let cleaned: String = name
             .chars()
@@ -377,7 +705,10 @@ mod imp {
 }
 
 #[cfg(target_os = "windows")]
-pub(crate) use imp::{extract_to_cache, list_shell_folder, open_pidl_with_verb, pidl_from_target};
+pub(crate) use imp::{
+    build_shell_idlist_array, delete_shell_items, extract_to_cache, list_shell_folder,
+    new_shell_folder, open_pidl_with_verb, pidl_from_target, rename_shell_item, transfer_items,
+};
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn pidl_from_target(_target: &str) -> Result<Vec<u8>, String> {
@@ -397,4 +728,33 @@ pub(crate) fn extract_to_cache(_entry: &ShellEntry) -> Result<PathBuf, String> {
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn open_pidl_with_verb(_pidl_bytes: &[u8], _verb: &str) -> Result<(), String> {
     Err("Portable shell browsing is only supported on Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn transfer_items(
+    _sources: &[IoLocation],
+    _destination: &IoLocation,
+    _move_items: bool,
+) -> Result<(), String> {
+    Err("Portable shell browsing is only supported on Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn delete_shell_items(_pidls: &[Vec<u8>]) -> Result<(), String> {
+    Err("Portable shell browsing is only supported on Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn rename_shell_item(_pidl_bytes: &[u8], _new_name: &str) -> Result<(), String> {
+    Err("Portable shell browsing is only supported on Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn new_shell_folder(_parent_pidl: &[u8], _name: &str) -> Result<(), String> {
+    Err("Portable shell browsing is only supported on Windows".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn build_shell_idlist_array(_parent_pidl: &[u8], _item_pidls: &[Vec<u8>]) -> Vec<u8> {
+    Vec::new()
 }

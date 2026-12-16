@@ -16,20 +16,45 @@ impl FinderView {
     }
 
     pub(crate) fn copy_selection(&mut self, cut: bool, cx: &mut Context<Self>) {
-        if self.dual_pane && self.active_pane == ActivePane::Left && self.in_shell() {
-            self.status_text =
-                SharedString::from("Copy/Cut from portable devices is not available yet");
-            cx.notify();
-            return;
-        }
-        if !(self.dual_pane && self.active_pane == ActivePane::Right) && self.in_shell() {
-            self.status_text =
-                SharedString::from("Copy/Cut from portable devices is not available yet");
-            cx.notify();
-            return;
-        }
-        if !(self.dual_pane && self.active_pane == ActivePane::Right) && self.in_zip().is_some() {
+        let active_right = self.dual_pane && self.active_pane == ActivePane::Right;
+        if !active_right && self.in_zip().is_some() {
             self.status_text = SharedString::from("Copy/Cut not available inside a ZIP archive");
+            cx.notify();
+            return;
+        }
+        if self.active_left_is_shell() {
+            let selected: Vec<String> = self.current_selected().iter().cloned().collect();
+            let mut items = Vec::new();
+            for target in selected {
+                if let Some(entry) = self.shell_items.get(&target) {
+                    items.push(ShellClipItem {
+                        target: entry.target.clone(),
+                        pidl: entry.pidl.clone(),
+                    });
+                }
+            }
+            if items.is_empty() {
+                self.status_text = SharedString::from("Select an item first");
+                cx.notify();
+                return;
+            }
+            let count = items.len();
+            let clipboard_text = items
+                .iter()
+                .map(|item| item.target.clone())
+                .collect::<Vec<_>>()
+                .join("\n");
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(clipboard_text));
+            self.operation_mode = if cut {
+                OperationMode::CutShell(items)
+            } else {
+                OperationMode::CopyShell(items)
+            };
+            self.status_text = SharedString::from(if cut {
+                format!("Cut {} items", count)
+            } else {
+                format!("Copied {} items", count)
+            });
             cx.notify();
             return;
         }
@@ -60,28 +85,30 @@ impl FinderView {
     }
 
     pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
-        if !(self.dual_pane && self.active_pane == ActivePane::Right) && self.in_shell() {
-            self.status_text =
-                SharedString::from("Paste into portable devices is not available yet");
-            cx.notify();
-            return;
-        }
-        if !(self.dual_pane && self.active_pane == ActivePane::Right) && self.in_zip().is_some() {
+        let target_right = self.dual_pane && self.active_pane == ActivePane::Right;
+        if !target_right && self.in_zip().is_some() {
             self.status_text = SharedString::from("Cannot paste inside a ZIP archive");
             cx.notify();
             return;
         }
-        let target_right = self.dual_pane && self.active_pane == ActivePane::Right;
+        let target_shell = self.active_left_is_shell();
         let dest = if target_right {
             self.right_path.clone()
         } else {
             self.current_path()
         };
         let mode = std::mem::replace(&mut self.operation_mode, OperationMode::None);
-        let (paths, is_cut) = match mode {
-            OperationMode::Copy(paths) => (paths, false),
-            OperationMode::Cut(paths) => (paths, true),
+        let (shell_sources, local_paths, is_cut, source_shell) = match mode {
+            OperationMode::Copy(paths) => (Vec::new(), paths, false, false),
+            OperationMode::Cut(paths) => (Vec::new(), paths, true, false),
+            OperationMode::CopyShell(items) => (items, Vec::new(), false, true),
+            OperationMode::CutShell(items) => (items, Vec::new(), true, true),
             OperationMode::None => {
+                if target_shell {
+                    self.status_text = SharedString::from("Clipboard is empty");
+                    cx.notify();
+                    return;
+                }
                 // Fallback: allow pasting paths copied as plain text.
                 let clipboard_paths: Vec<PathBuf> = cx
                     .read_from_clipboard()
@@ -94,20 +121,102 @@ impl FinderView {
                             .collect()
                     })
                     .unwrap_or_default();
-                if clipboard_paths.is_empty() {
-                    self.status_text = SharedString::from("Clipboard is empty");
-                    cx.notify();
-                    return;
-                }
-                (clipboard_paths, false)
+                (Vec::new(), clipboard_paths, false, false)
             }
         };
-        if paths.is_empty() {
+        if shell_sources.is_empty() && local_paths.is_empty() {
             self.status_text = SharedString::from("Clipboard is empty");
             cx.notify();
             return;
         }
 
+        if target_shell {
+            let Some(crumb) = self
+                .shell_crumbs()
+                .and_then(|crumbs| crumbs.last().cloned())
+            else {
+                self.status_text = SharedString::from("No portable folder available to paste into");
+                cx.notify();
+                return;
+            };
+            let mut sources: Vec<portable::IoLocation> = local_paths
+                .iter()
+                .cloned()
+                .map(portable::IoLocation::Local)
+                .collect();
+            let mut skipped_same_folder = 0usize;
+            for item in shell_sources {
+                let parent_is_target = item
+                    .target
+                    .rsplit_once('\\')
+                    .is_some_and(|(parent, _)| parent == crumb.target);
+                if is_cut && parent_is_target {
+                    skipped_same_folder += 1;
+                    continue;
+                }
+                sources.push(portable::IoLocation::Shell(item.pidl));
+            }
+            if sources.is_empty() {
+                self.status_text = if skipped_same_folder > 0 {
+                    SharedString::from("Items are already in this folder")
+                } else {
+                    SharedString::from("Clipboard is empty")
+                };
+                cx.notify();
+                return;
+            }
+            let count = sources.len();
+            self.status_text = SharedString::from(if is_cut {
+                format!("Moving {} items...", count)
+            } else {
+                format!("Copying {} items...", count)
+            });
+            let destination = portable::IoLocation::Shell(crumb.pidl);
+            let task = cx
+                .background_executor()
+                .spawn(async move { portable::transfer_items(&sources, &destination, is_cut) });
+            let success = format!(
+                "{} {} items",
+                if is_cut { "Moved" } else { "Copied" },
+                count
+            );
+            let clear_pane = if is_cut && source_shell {
+                Some(ActivePane::Left)
+            } else {
+                None
+            };
+            self.finish_shell_task(task, success, clear_pane, cx);
+            cx.notify();
+            return;
+        }
+
+        if source_shell {
+            let sources: Vec<portable::IoLocation> = shell_sources
+                .iter()
+                .map(|item| portable::IoLocation::Shell(item.pidl.clone()))
+                .collect();
+            let count = sources.len();
+            self.status_text = SharedString::from(if is_cut {
+                format!("Moving {} items...", count)
+            } else {
+                format!("Copying {} items...", count)
+            });
+            let destination = portable::IoLocation::Local(dest);
+            let task = cx
+                .background_executor()
+                .spawn(async move { portable::transfer_items(&sources, &destination, is_cut) });
+            let success = format!(
+                "{} {} items",
+                if is_cut { "Moved" } else { "Copied" },
+                count
+            );
+            let clear_pane = if is_cut { Some(ActivePane::Left) } else { None };
+            self.finish_shell_task(task, success, clear_pane, cx);
+            cx.notify();
+            return;
+        }
+
+        let paths = local_paths;
         let count = paths.len();
         self.status_text = SharedString::from(if is_cut {
             format!("Moving {} items...", count)
@@ -160,17 +269,105 @@ impl FinderView {
                 .timer(std::time::Duration::from_millis(750))
                 .await;
             let _ = this.update(cx, |view, cx| {
-                if target_right {
-                    view.update_right_listing();
-                } else {
-                    view.update_directory_listing();
-                }
+                view.refresh_listings_keeping_scroll();
                 cx.notify();
             });
         })
         .detach();
 
         cx.notify();
+    }
+
+    /// Delete the active pane selection: filesystem entries via the core ops
+    /// or portable shell items via `IFileOperation`.
+    pub(crate) fn delete_active_selection(&mut self, cx: &mut Context<Self>) {
+        let active_right = self.dual_pane && self.active_pane == ActivePane::Right;
+        if !active_right && self.in_zip().is_some() {
+            self.status_text = SharedString::from("Delete is not available inside a ZIP archive");
+            cx.notify();
+            return;
+        }
+        if !active_right && self.in_shell() {
+            let selected: Vec<String> = self.current_selected().iter().cloned().collect();
+            let mut pidls = Vec::new();
+            for target in selected {
+                if let Some(entry) = self.shell_items.get(&target) {
+                    pidls.push(entry.pidl.clone());
+                }
+            }
+            if pidls.is_empty() {
+                return;
+            }
+            let count = pidls.len();
+            self.status_text = SharedString::from(format!("Deleting {} item(s)...", count));
+            let task = cx
+                .background_executor()
+                .spawn(async move { portable::delete_shell_items(&pidls) });
+            self.finish_shell_task(
+                task,
+                format!("Deleted {} item(s)", count),
+                Some(ActivePane::Left),
+                cx,
+            );
+            cx.notify();
+            return;
+        }
+        let paths = self.get_selected_paths();
+        if paths.is_empty() {
+            return;
+        }
+        let result = ops::delete_items(&paths);
+        self.status_text = if result.success {
+            SharedString::from(format!("Deleted {} items", result.files_affected))
+        } else {
+            SharedString::from(format!("Delete failed: {}", result.errors.join(", ")))
+        };
+        self.clear_active_selection();
+        self.refresh_active_listing();
+        cx.notify();
+    }
+
+    /// Run a background shell mutation and, on completion, report it, refresh
+    /// the visible listings (keeping scroll positions), and optionally clear a
+    /// pane selection whose paths changed.
+    pub(crate) fn finish_shell_task(
+        &mut self,
+        task: gpui::Task<Result<(), String>>,
+        success_message: String,
+        clear_pane: Option<ActivePane>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                match result {
+                    Ok(()) => {
+                        view.status_text = SharedString::from(success_message);
+                        if let Some(pane) = clear_pane {
+                            match pane {
+                                ActivePane::Right => view.right_selected.clear(),
+                                ActivePane::Left => view.current_selected_mut().clear(),
+                            }
+                            view.refresh_preview_for_selection(cx);
+                        }
+                    }
+                    Err(error) => {
+                        view.status_text =
+                            SharedString::from(format!("Portable device error: {}", error));
+                    }
+                }
+                view.refresh_listings_keeping_scroll();
+                cx.notify();
+            });
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(600))
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                view.refresh_listings_keeping_scroll();
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn open_file(&mut self, path: &str, cx: &mut Context<Self>) {
@@ -540,12 +737,6 @@ impl FinderView {
     }
 
     pub(crate) fn begin_rename_selected(&mut self, cx: &mut Context<Self>) {
-        if self.active_left_is_shell() {
-            self.status_text =
-                SharedString::from("Rename is not available on portable devices yet");
-            cx.notify();
-            return;
-        }
         if self.in_zip().is_some() {
             self.status_text = SharedString::from("Rename is not available inside a ZIP archive");
             cx.notify();
@@ -609,8 +800,27 @@ impl FinderView {
 
     pub(crate) fn do_rename(&mut self, cx: &mut Context<Self>) {
         if self.rename_state.active && !self.rename_state.new_name.is_empty() {
-            let from = PathBuf::from(&self.rename_state.target_path);
-            match ops::rename_item(&from, &self.rename_state.new_name) {
+            let target_path = self.rename_state.target_path.clone();
+            let new_name = self.rename_state.new_name.clone();
+            if let Some(entry) = self.shell_items.get(&target_path).cloned() {
+                self.rename_state = RenameState::default();
+                if new_name.trim().is_empty() || new_name.contains(['\\', '/']) {
+                    self.status_text = SharedString::from("Rename failed: invalid name");
+                    cx.notify();
+                    return;
+                }
+                self.status_text = SharedString::from(format!("Renaming {}...", entry.name));
+                let pidl = entry.pidl;
+                let success = format!("Renamed to {}", new_name.trim());
+                let task = cx
+                    .background_executor()
+                    .spawn(async move { portable::rename_shell_item(&pidl, new_name.trim()) });
+                self.finish_shell_task(task, success, Some(ActivePane::Left), cx);
+                cx.notify();
+                return;
+            }
+            let from = PathBuf::from(&target_path);
+            match ops::rename_item(&from, &new_name) {
                 Ok(_) => {
                     self.status_text = SharedString::from("Renamed");
                     self.update_directory_listing();
@@ -625,14 +835,47 @@ impl FinderView {
     }
 
     pub(crate) fn do_create(&mut self, cx: &mut Context<Self>) {
-        if self.in_shell() {
-            self.create_input = None;
-            self.status_text =
-                SharedString::from("Creating items on portable devices is not available yet");
+        if self.active_left_is_shell() {
+            let Some(input) = self.create_input.take() else {
+                return;
+            };
+            let name = input.name.trim().to_string();
+            if name.is_empty() {
+                cx.notify();
+                return;
+            }
+            if !input.is_dir {
+                self.status_text =
+                    SharedString::from("New files are not supported on portable devices");
+                cx.notify();
+                return;
+            }
+            let Some(crumb) = self
+                .shell_crumbs()
+                .and_then(|crumbs| crumbs.last().cloned())
+            else {
+                self.status_text = SharedString::from("No portable folder available");
+                cx.notify();
+                return;
+            };
+            if name.contains(['\\', '/']) {
+                self.status_text = SharedString::from("Create failed: invalid name");
+                cx.notify();
+                return;
+            }
+            self.status_text = SharedString::from(format!("Creating folder {}...", name));
+            let pidl = crumb.pidl;
+            let folder_name = name.clone();
+            let task = cx
+                .background_executor()
+                .spawn(async move { portable::new_shell_folder(&pidl, &folder_name) });
+            let success = format!("Created folder {}", name);
+            self.finish_shell_task(task, success, None, cx);
             cx.notify();
             return;
         }
-        if self.in_zip().is_some() {
+        let active_right = self.dual_pane && self.active_pane == ActivePane::Right;
+        if !active_right && self.in_zip().is_some() {
             self.create_input = None;
             self.status_text = SharedString::from("Cannot create items inside a ZIP archive");
             cx.notify();
@@ -640,7 +883,7 @@ impl FinderView {
         }
         if let Some(input) = self.create_input.take() {
             if !input.name.is_empty() {
-                let path = self.current_path().join(&input.name);
+                let path = self.active_directory_path().join(&input.name);
                 let result = if input.is_dir {
                     ops::create_directory(&path)
                 } else {
@@ -650,6 +893,9 @@ impl FinderView {
                     Ok(_) => {
                         self.status_text = SharedString::from(format!("Created {}", input.name));
                         self.update_directory_listing();
+                        if self.dual_pane {
+                            self.update_right_listing();
+                        }
                         self.reveal_created_entry(&path, cx);
                     }
                     Err(e) => {
@@ -764,7 +1010,7 @@ impl FinderView {
     // ─── Content Search ───────────────────────────────────────
 
     pub(crate) fn do_content_search(&mut self, cx: &mut Context<Self>) {
-        if self.in_shell() {
+        if self.active_left_is_shell() {
             self.status_text =
                 SharedString::from("Content search is not available on portable devices yet");
             cx.notify();
@@ -776,7 +1022,7 @@ impl FinderView {
             cx.notify();
             return;
         }
-        let dir = self.current_path();
+        let dir = self.active_directory_path();
         let results = ops::search_content(&dir, &self.content_search.query, &[], 100);
         self.content_search.results = results
             .iter()

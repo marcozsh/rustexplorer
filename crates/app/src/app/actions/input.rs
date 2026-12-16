@@ -121,7 +121,12 @@ impl FinderView {
                     if x < 0.0 || y < 0.0 || x > vw || y > vh {
                         // Outside the window: hand over to a native OLE drag so the
                         // files can be dropped on Explorer, browsers, editors, etc.
-                        self.start_native_drag_out(drag.paths, self.drag_source_hwnd, cx);
+                        self.start_native_drag_out(
+                            drag.paths,
+                            drag.source_shell,
+                            self.drag_source_hwnd,
+                            cx,
+                        );
                         cx.notify();
                         return;
                     }
@@ -131,9 +136,10 @@ impl FinderView {
                         .as_ref()
                         .filter(|target| !matches!(target, DropDestination::SidebarPin(_)))
                         .and_then(|target| {
-                            self.destination_path(target).map(|destination| {
-                                self.drag_effect_for(
+                            self.destination_folder(target).map(|destination| {
+                                self.drag_effect_for_folder(
                                     &drag.paths,
+                                    drag.source_shell,
                                     &destination,
                                     event.modifiers.control,
                                     event.modifiers.shift,
@@ -260,13 +266,20 @@ impl FinderView {
                         let control = event.modifiers.control;
                         let shift = event.modifiers.shift;
                         let effect = self
-                            .destination_path(&target)
+                            .destination_folder(&target)
                             .map(|destination| {
-                                self.drag_effect_for(&drag.paths, &destination, control, shift)
+                                self.drag_effect_for_folder(
+                                    &drag.paths,
+                                    drag.source_shell,
+                                    &destination,
+                                    control,
+                                    shift,
+                                )
                             })
                             .unwrap_or(DragEffect::Copy);
                         self.perform_file_drop_to_target(
                             drag.paths,
+                            drag.source_shell,
                             target,
                             effect,
                             Some(drag.source_pane),
@@ -732,63 +745,13 @@ impl FinderView {
         }
 
         if key == "delete" {
-            if self.active_left_is_shell() {
-                self.status_text =
-                    SharedString::from("Delete is not available on portable devices yet");
-                cx.notify();
-                return;
-            }
-            if self.in_zip().is_some() {
-                self.status_text =
-                    SharedString::from("Delete is not available inside a ZIP archive");
-                cx.notify();
-                return;
-            }
-            let paths = self.get_selected_paths();
-            if !paths.is_empty() {
-                let result = ops::delete_items(&paths);
-                if result.success {
-                    self.status_text =
-                        SharedString::from(format!("Deleted {} items", result.files_affected));
-                }
-                self.clear_active_selection();
-                self.refresh_active_listing();
-                cx.notify();
-            }
+            self.delete_active_selection(cx);
             return;
         }
 
         if key == "f2" {
-            if self.active_left_is_shell() {
-                self.status_text =
-                    SharedString::from("Rename is not available on portable devices yet");
-                cx.notify();
-                return;
-            }
-            if self.in_zip().is_some() {
-                self.status_text =
-                    SharedString::from("Rename is not available inside a ZIP archive");
-                cx.notify();
-                return;
-            }
-            if let Some(selected_path) = self.current_selected().iter().next().cloned() {
-                let info = self
-                    .cached_results
-                    .iter()
-                    .find(|e| e.path == selected_path)
-                    .map(|entry| (entry.path.clone(), entry.name.clone()));
-                if let Some((entry_path, new_name)) = info {
-                    let cursor = new_name.len();
-                    self.rename_state = RenameState {
-                        active: true,
-                        target_path: entry_path,
-                        new_name,
-                        cursor,
-                    };
-                    cx.notify();
-                    return;
-                }
-            }
+            self.begin_rename_selected(cx);
+            return;
         }
 
         // Search input (scoped to the current directory listing)

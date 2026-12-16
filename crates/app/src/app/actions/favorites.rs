@@ -259,42 +259,6 @@ impl FinderView {
             cx.notify();
         }
     }
-
-    pub(crate) fn open_shell_shortcut_with_verb(
-        &mut self,
-        target: &str,
-        verb: &str,
-        cx: &mut Context<Self>,
-    ) {
-        let target_owned = target.to_string();
-        let verb_owned = verb.to_string();
-        let is_properties = verb == "properties";
-        self.status_text = SharedString::from(if is_properties {
-            "Opening device properties..."
-        } else {
-            "Opening device in Explorer..."
-        });
-        let verb_for_task = verb_owned.clone();
-        let task = cx
-            .background_executor()
-            .spawn(async move { open_shell_item(&target_owned, &verb_for_task) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |view, cx| {
-                view.status_text = match result {
-                    Ok(()) => SharedString::from(if verb_owned == "properties" {
-                        "Device properties opened"
-                    } else {
-                        "Device opened in Explorer"
-                    }),
-                    Err(error) => SharedString::from(format!("Could not open device: {}", error)),
-                };
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
-    }
 }
 
 fn drive_letter_for_root(path: &std::path::Path) -> Option<char> {

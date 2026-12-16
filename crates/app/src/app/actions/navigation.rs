@@ -94,13 +94,24 @@ impl FinderView {
         self.current_listing = entries;
         self.cached_results = self.search_current_listing();
         self.apply_sort();
+        if self.dual_pane {
+            self.update_right_listing();
+        }
+    }
+
+    /// Reset the left list/grid viewport to the first row (used when navigating
+    /// to another folder; in-place refreshes keep the current scroll offset).
+    pub(crate) fn scroll_left_to_top(&mut self) {
         self.left_scroll
             .scroll_to_item_strict(0, ScrollStrategy::Top);
         self.left_grid_scroll
             .scroll_to_item_strict(0, ScrollStrategy::Top);
-        if self.dual_pane {
-            self.update_right_listing();
-        }
+    }
+
+    /// Reset the right (dual pane) listing viewport to the first row.
+    pub(crate) fn scroll_right_to_top(&mut self) {
+        self.right_scroll
+            .scroll_to_item_strict(0, ScrollStrategy::Top);
     }
 
     pub(crate) fn read_directory_from_fs(
@@ -206,8 +217,6 @@ impl FinderView {
             );
         }
         self.right_results = entries;
-        self.right_scroll
-            .scroll_to_item_strict(0, ScrollStrategy::Top);
     }
 
     pub(crate) fn right_navigate_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -224,6 +233,7 @@ impl FinderView {
         self.right_path = path;
         self.right_selected.clear();
         self.update_right_listing();
+        self.scroll_right_to_top();
         cx.notify();
     }
 
@@ -235,6 +245,7 @@ impl FinderView {
             self.right_path = self.right_history[self.right_history_index].clone();
             self.right_selected.clear();
             self.update_right_listing();
+            self.scroll_right_to_top();
             cx.notify();
         }
     }
@@ -247,6 +258,7 @@ impl FinderView {
             self.right_path = self.right_history[self.right_history_index].clone();
             self.right_selected.clear();
             self.update_right_listing();
+            self.scroll_right_to_top();
             cx.notify();
         }
     }
@@ -279,10 +291,7 @@ impl FinderView {
         self.last_search_query = self.search_input.clone();
         self.cached_results = self.search_current_listing();
         self.clear_thumbnail_cache();
-        self.left_scroll
-            .scroll_to_item_strict(0, ScrollStrategy::Top);
-        self.left_grid_scroll
-            .scroll_to_item_strict(0, ScrollStrategy::Top);
+        self.scroll_left_to_top();
     }
 
     pub(crate) fn clear_search(&mut self) {
@@ -314,6 +323,7 @@ impl FinderView {
         self.active_tab_mut().navigate_to_location(location);
         self.reset_search();
         self.update_directory_listing();
+        self.scroll_left_to_top();
         cx.notify();
     }
 
@@ -400,6 +410,7 @@ impl FinderView {
             self.clear_thumbnail_cache();
             self.reset_search();
             self.update_directory_listing();
+            self.scroll_left_to_top();
             cx.notify();
         }
     }
@@ -409,6 +420,7 @@ impl FinderView {
             self.clear_thumbnail_cache();
             self.reset_search();
             self.update_directory_listing();
+            self.scroll_left_to_top();
             cx.notify();
         }
     }
@@ -418,6 +430,7 @@ impl FinderView {
             self.clear_thumbnail_cache();
             self.reset_search();
             self.update_directory_listing();
+            self.scroll_left_to_top();
             cx.notify();
         }
     }

@@ -54,6 +54,7 @@ impl Render for FinderView {
         };
         let (grid_card_width, _) = self.grid_card_size();
         let grid_columns = (((pane_width - 8.0) / (grid_card_width + 8.0)).floor() as usize).max(1);
+        self.last_grid_columns = grid_columns;
 
         // Build each section before assembling the tree (each helper borrows `self` in turn).
         let top_bar = self.render_top_bar(window, cx);

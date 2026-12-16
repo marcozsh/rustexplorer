@@ -513,6 +513,7 @@ impl FinderView {
                     Ok(_) => {
                         self.status_text = SharedString::from(format!("Created {}", input.name));
                         self.update_directory_listing();
+                        self.reveal_created_entry(&path, cx);
                     }
                     Err(e) => {
                         self.status_text = SharedString::from(format!("Create failed: {}", e));
@@ -521,6 +522,31 @@ impl FinderView {
             }
         }
         cx.notify();
+    }
+
+    /// Select the newly created item and scroll just enough to make it visible
+    /// (the list keeps its current scroll position for the rest).
+    fn reveal_created_entry(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        let path_str = path.to_string_lossy().to_string();
+        let Some(index) = self
+            .cached_results
+            .iter()
+            .position(|entry| entry.path == path_str)
+        else {
+            return;
+        };
+        self.current_selected_mut().clear();
+        self.current_selected_mut().insert(path_str);
+        if matches!(self.view_mode, ViewMode::Grid) {
+            let columns = self.last_grid_columns.max(1);
+            let row = index / columns;
+            self.left_grid_scroll
+                .scroll_to_item(row, ScrollStrategy::Center);
+        } else {
+            self.left_scroll
+                .scroll_to_item(index, ScrollStrategy::Center);
+        }
+        self.refresh_preview_for_selection(cx);
     }
 
     // ─── Tags ─────────────────────────────────────────────────

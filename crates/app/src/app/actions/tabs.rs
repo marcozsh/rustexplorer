@@ -18,6 +18,7 @@ impl FinderView {
         self.clear_thumbnail_cache();
         self.reset_search();
         self.update_directory_listing();
+        self.scroll_left_to_top();
         cx.notify();
     }
 
@@ -75,6 +76,7 @@ impl FinderView {
         self.clear_thumbnail_cache();
         self.reset_search();
         self.update_directory_listing();
+        self.scroll_left_to_top();
         cx.notify();
     }
 
@@ -84,6 +86,7 @@ impl FinderView {
             self.clear_thumbnail_cache();
             self.reset_search();
             self.update_directory_listing();
+            self.scroll_left_to_top();
             cx.notify();
         }
     }

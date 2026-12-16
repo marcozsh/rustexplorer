@@ -79,6 +79,8 @@ pub(crate) struct FinderView {
 
     // View mode
     view_mode: ViewMode,
+    /// Grid column count from the last render (used to scroll a created item into view).
+    last_grid_columns: usize,
 
     // Search
     last_search_query: String,
@@ -289,6 +291,7 @@ impl FinderView {
             right_results: Vec::new(),
             right_selected: HashSet::new(),
             view_mode: ViewMode::Details,
+            last_grid_columns: 1,
             last_search_query: String::new(),
             context_menu: ContextMenuState::default(),
             sidebar_menu: SidebarMenuState::default(),

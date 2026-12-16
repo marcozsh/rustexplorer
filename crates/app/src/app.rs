@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use gpui::{
     div, img, prelude::*, px, relative, size, uniform_list, App, AppContext, Bounds, Context,
@@ -22,11 +22,13 @@ use crate::thumbs::{ThumbOutcome, ThumbnailService};
 use crate::{archive, icons, pdf};
 
 mod actions;
+mod devices;
 mod model;
 mod terminals;
 mod ui;
 mod util;
 mod window_chrome;
+use devices::*;
 use model::*;
 use terminals::*;
 use util::*;
@@ -105,6 +107,11 @@ pub(crate) struct FinderView {
     fs_change_counter: Arc<AtomicU64>,
     /// Last `fs_change_counter` value already reflected in the visible listings.
     fs_change_seen: u64,
+
+    // Dynamic drives / portable devices (USB, phones)
+    device_snapshot: Arc<Mutex<DeviceSnapshot>>,
+    device_version: Arc<AtomicU64>,
+    device_seen_version: u64,
 
     // Preview
     preview_visible: bool,
@@ -268,6 +275,8 @@ impl FinderView {
         migrate_cwd_file(&tags_path, ".finder_tags.json");
         let tag_store = TagStore::load(&tags_path).unwrap_or_default();
 
+        let device_watcher = device_watcher();
+
         let mut view = Self {
             theme: ArchDarkTheme::new(),
             search_input: String::new(),
@@ -302,6 +311,9 @@ impl FinderView {
             _watcher: watcher,
             fs_change_counter,
             fs_change_seen: 0,
+            device_snapshot: device_watcher.snapshot,
+            device_version: device_watcher.version,
+            device_seen_version: 0,
             preview_visible: false,
             preview_width: PREVIEW_DEFAULT_WIDTH,
             preview_resizing: false,
@@ -385,6 +397,31 @@ impl FinderView {
                 }
                 view.fs_change_seen = current;
                 view.refresh_after_filesystem_change(cx);
+            });
+            if updated.is_err() {
+                break;
+            }
+        })
+        .detach();
+
+        // Poll the device watcher and sync drives / phones into the sidebar.
+        let device_snapshot = Arc::clone(&view.device_snapshot);
+        let device_version = Arc::clone(&view.device_version);
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(250))
+                .await;
+            let current = device_version.load(Ordering::Relaxed);
+            let updated = this.update(cx, |view, cx| {
+                if view.device_seen_version == current {
+                    return;
+                }
+                view.device_seen_version = current;
+                let snapshot = device_snapshot
+                    .lock()
+                    .map(|guard| guard.clone())
+                    .unwrap_or_default();
+                view.sync_sidebar_devices(&snapshot, cx);
             });
             if updated.is_err() {
                 break;

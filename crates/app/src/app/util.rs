@@ -96,7 +96,7 @@ pub(crate) struct DriveInfo {
 }
 
 /// True para raíces de unidad/disco (`C:\`, `\\server\share`), no para subcarpetas.
-fn is_drive_root(path: &std::path::Path) -> bool {
+pub(crate) fn is_drive_root(path: &std::path::Path) -> bool {
     path.has_root() && path.parent().is_none()
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn drive_info_for(_root: &std::path::Path, _drive_name: &str) -> Opti
 /// `Some(DriveInfo)` si el favorito es una unidad de disco sin anclar
 /// (se dibuja como tile con barra de uso y capacidad).
 pub(crate) fn favorite_drive_info(fav: &Favorite) -> Option<DriveInfo> {
-    if fav.pinned || !is_drive_root(&fav.path) {
+    if fav.pinned || fav.shell_target.is_some() || !is_drive_root(&fav.path) {
         return None;
     }
     drive_info_for(&fav.path, &fav.name)

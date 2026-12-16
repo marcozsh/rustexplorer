@@ -41,6 +41,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
   - Barra lateral de favoritos y unidades. Las carpetas se pueden anclar desde el menú contextual (**Pin to sidebar**, se inserta al inicio) o arrastrándolas desde la lista/cuadrícula hasta la posición deseada en la barra lateral.
   - Las carpetas ancladas se guardan en `%LOCALAPPDATA%\RustExplorer\pinned.json` (persisten entre sesiones), se pueden **quitar** con la `✕` de cada elemento o con **Remove from sidebar** en el menú contextual, y se pueden **reposicionar** arrastrándolas dentro de la barra lateral (se muestra una línea de inserción).
   - Las **unidades de disco** de la barra lateral muestran la etiqueta de la unidad, una barra de uso y el espacio libre/total (formato `187 GB free of 931 GB`, como el Explorador de Windows).
+  - Las **unidades y dispositivos conectados** se detectan automáticamente al enchufar/desenchufar un USB o un teléfono (igual que el Explorador de Windows): las unidades nuevas aparecen como tiles con su barra de uso y desaparecen al desconectarlas; los teléfonos/dispositivos MTP sin letra de unidad se muestran con icono de teléfono en la barra lateral y se abren en el Explorador de Windows al hacer clic.
 - **Búsqueda en la carpeta actual**:
   - Filtra el listado del directorio abierto (sin consultar otros discos ni el índice global).
   - Búsqueda difusa por nombre con `nucleo-matcher`.

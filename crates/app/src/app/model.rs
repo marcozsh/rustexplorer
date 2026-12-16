@@ -321,6 +321,10 @@ pub(crate) struct Favorite {
     pub(crate) icon: String,
     #[serde(default)]
     pub(crate) pinned: bool,
+    /// Shell parsing name for portable devices (MTP phones, etc.) that have no
+    /// filesystem path. Not persisted to pinned.json.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) shell_target: Option<String>,
 }
 
 // ─── Context Menu ─────────────────────────────────────────────

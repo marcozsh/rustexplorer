@@ -798,6 +798,7 @@ impl FinderView {
         if index >= self.favorites.len() {
             return None;
         }
+        let can_unpin = self.favorites[index].pinned;
         let viewport_size = window.viewport_size();
         let viewport_w = viewport_size.width / px(1.);
         let viewport_h = viewport_size.height / px(1.);
@@ -865,13 +866,14 @@ impl FinderView {
                             cx,
                             SidebarMenuAction::CopyPath,
                         ))
-                        .child(ctx_sep(theme))
-                        .child(sidebar_menu_item(
-                            "📌 Unpin from Quick access",
-                            theme,
-                            cx,
-                            SidebarMenuAction::Unpin,
-                        ))
+                        .when(can_unpin, |this| {
+                            this.child(ctx_sep(theme)).child(sidebar_menu_item(
+                                "\u{1F4CC} Unpin from Quick access",
+                                theme,
+                                cx,
+                                SidebarMenuAction::Unpin,
+                            ))
+                        })
                         .child(ctx_sep(theme))
                         .child(sidebar_menu_item(
                             "ℹ️ Properties",

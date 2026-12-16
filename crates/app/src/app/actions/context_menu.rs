@@ -295,55 +295,70 @@ impl FinderView {
             cx.notify();
             return;
         };
+        let shell_target = favorite.shell_target.clone();
         match action {
             SidebarMenuAction::OpenInNewTab => {
-                let path = favorite.path.clone();
-                if path.is_dir() || (path.is_file() && archive::is_zip_path(&path)) {
-                    self.open_in_new_tab(path, cx);
+                if let Some(target) = shell_target.as_deref() {
+                    self.open_shell_shortcut(target, cx);
                 } else {
-                    self.status_text = SharedString::from(format!(
-                        "Path not available: {}",
-                        favorite.path.display()
-                    ));
+                    let path = favorite.path.clone();
+                    if path.is_dir() || (path.is_file() && archive::is_zip_path(&path)) {
+                        self.open_in_new_tab(path, cx);
+                    } else {
+                        self.status_text = SharedString::from(format!(
+                            "Path not available: {}",
+                            favorite.path.display()
+                        ));
+                    }
                 }
             }
             SidebarMenuAction::OpenInNewWindow => {
-                let path = favorite.path.clone();
-                if path.is_dir() || (path.is_file() && archive::is_zip_path(&path)) {
-                    match open_explorer_window(cx, Some(path)) {
-                        Ok(()) => {
-                            self.status_text = SharedString::from(format!(
-                                "Opened {} in a new window",
-                                favorite.name
-                            ));
-                        }
-                        Err(error) => {
-                            self.status_text = SharedString::from(format!(
-                                "Could not open a new window: {}",
-                                error
-                            ));
-                        }
-                    }
+                if let Some(target) = shell_target.as_deref() {
+                    self.open_shell_shortcut(target, cx);
                 } else {
-                    self.status_text = SharedString::from(format!(
-                        "Path not available: {}",
-                        favorite.path.display()
-                    ));
+                    let path = favorite.path.clone();
+                    if path.is_dir() || (path.is_file() && archive::is_zip_path(&path)) {
+                        match open_explorer_window(cx, Some(path)) {
+                            Ok(()) => {
+                                self.status_text = SharedString::from(format!(
+                                    "Opened {} in a new window",
+                                    favorite.name
+                                ));
+                            }
+                            Err(error) => {
+                                self.status_text = SharedString::from(format!(
+                                    "Could not open a new window: {}",
+                                    error
+                                ));
+                            }
+                        }
+                    } else {
+                        self.status_text = SharedString::from(format!(
+                            "Path not available: {}",
+                            favorite.path.display()
+                        ));
+                    }
                 }
             }
             SidebarMenuAction::CopyPath => {
-                let path = favorite.path.to_string_lossy().to_string();
+                let path = shell_target
+                    .clone()
+                    .unwrap_or_else(|| favorite.path.to_string_lossy().to_string());
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.clone()));
                 self.status_text = SharedString::from(format!("Copied path: {}", path));
             }
             SidebarMenuAction::Unpin => {
-                self.favorites.remove(index);
-                self.save_favorites();
-                self.status_text =
-                    SharedString::from(format!("Removed {} from sidebar", favorite.name));
+                if favorite.pinned {
+                    self.favorites.remove(index);
+                    self.save_favorites();
+                    self.status_text =
+                        SharedString::from(format!("Removed {} from sidebar", favorite.name));
+                }
             }
             SidebarMenuAction::Properties => {
-                if let Err(error) = open_properties_dialog(&favorite.path) {
+                if let Some(target) = shell_target.as_deref() {
+                    self.open_shell_shortcut_with_verb(target, "properties", cx);
+                } else if let Err(error) = open_properties_dialog(&favorite.path) {
                     self.status_text =
                         SharedString::from(format!("Could not open properties: {}", error));
                 }

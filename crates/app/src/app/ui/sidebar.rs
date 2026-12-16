@@ -40,6 +40,8 @@ impl FinderView {
                 let icon = fav.icon.clone();
                 let name = fav.name.clone();
                 let pinned = fav.pinned;
+                let fav_shell_target = fav.shell_target.clone();
+                let fav_shell_target_middle = fav.shell_target.clone();
                 let drive_info = favorite_drive_info(fav);
                 let drop_hover = drop_hover_index == Some(fav_index);
                 let base = div()
@@ -72,7 +74,11 @@ impl FinderView {
                     .on_mouse_down(
                         gpui::MouseButton::Middle,
                         cx.listener(move |this, _: &gpui::MouseDownEvent, _, cx| {
-                            this.open_in_new_tab(fav_path_new_tab.clone(), cx);
+                            if let Some(target) = fav_shell_target_middle.as_deref() {
+                                this.open_shell_shortcut(target, cx);
+                            } else {
+                                this.open_in_new_tab(fav_path_new_tab.clone(), cx);
+                            }
                             cx.stop_propagation();
                         }),
                     )
@@ -95,7 +101,11 @@ impl FinderView {
                         if this.is_dragging_interaction() {
                             return;
                         }
-                        this.navigate_to(fav_path.clone(), cx);
+                        if let Some(target) = fav_shell_target.as_deref() {
+                            this.open_shell_shortcut(target, cx);
+                        } else {
+                            this.navigate_to(fav_path.clone(), cx);
+                        }
                     }));
                 if let Some(info) = drive_info {
                     // Unidad de disco: label + barra de uso + "X GB free of Y GB"

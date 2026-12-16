@@ -4,6 +4,14 @@ impl FinderView {
     /// Left sidebar: favorites / pinned folders and shortcut hints.
     pub(crate) fn render_sidebar(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let theme = &self.theme;
+        let drop_hover_index = self
+            .file_drag
+            .as_ref()
+            .filter(|drag| drag.dragging)
+            .and_then(|drag| match drag.hover.as_ref() {
+                Some(DropDestination::SidebarFavorite(index)) => Some(*index),
+                _ => None,
+            });
         div()
             .w(px(180.))
             .flex_shrink_0()
@@ -33,10 +41,12 @@ impl FinderView {
                 let name = fav.name.clone();
                 let pinned = fav.pinned;
                 let drive_info = favorite_drive_info(fav);
+                let drop_hover = drop_hover_index == Some(fav_index);
                 let base = div()
                     .flex_shrink_0()
                     .rounded(px(4.))
                     .mx_1()
+                    .when(drop_hover, |s| s.bg(gpui::rgba(0xE6394640)))
                     .hover(|s| s.bg(theme.bg_hover))
                     .text_color(theme.text_primary)
                     .text_sm()

@@ -67,6 +67,116 @@ impl FinderView {
             );
         }
 
+        // Ghost pill that follows the cursor while dragging one or more items
+        // from a file list, with the action that the hovered target would apply.
+        if let Some(drag) = self.file_drag.as_ref().filter(|drag| drag.dragging) {
+            let x = drag.current.x / px(1.) + 12.0;
+            let y = drag.current.y / px(1.) + 12.0;
+            let has_target = drag.hover.is_some();
+            let badge = match drag.hover.as_ref() {
+                Some(DropDestination::SidebarPin(_)) => Some("Pin to sidebar".to_string()),
+                Some(_) => drag.effect.map(|effect| effect.label().to_string()),
+                None => None,
+            };
+            let mut pill = div()
+                .absolute()
+                .left(px(x))
+                .top(px(y))
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(theme.bg_overlay)
+                .border_1()
+                .border_color(if has_target {
+                    theme.accent
+                } else {
+                    theme.border_light
+                })
+                .text_color(theme.text_primary)
+                .text_xs()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(drag.label.clone());
+            if let Some(badge) = badge {
+                pill = pill.child(
+                    div()
+                        .px(px(5.))
+                        .py(px(1.))
+                        .rounded(px(3.))
+                        .bg(if has_target {
+                            gpui::rgba(0xE6394666)
+                        } else {
+                            theme.bg_tertiary
+                        })
+                        .text_color(if has_target {
+                            theme.accent_bright
+                        } else {
+                            theme.text_secondary
+                        })
+                        .child(badge),
+                );
+            }
+            out.push(pill.into_any_element());
+        }
+
+        // Highlight the empty pane area when it is the current drop target.
+        if let Some(DropDestination::Pane(pane)) = self
+            .file_drag
+            .as_ref()
+            .filter(|drag| drag.dragging)
+            .and_then(|drag| drag.hover.as_ref())
+        {
+            let viewport = window.viewport_size();
+            let vw = viewport.width / px(1.);
+            let vh = viewport.height / px(1.);
+            let preview_width = if self.preview_visible {
+                self.preview_width + PREVIEW_RESIZE_HANDLE_WIDTH
+            } else {
+                0.0
+            };
+            let main_width = vw - 180.0 - preview_width;
+            let left_width = if self.dual_pane {
+                ((main_width - 1.0) / 2.0).max(0.0)
+            } else {
+                main_width
+            };
+            let content_bottom = vh - 24.0;
+            let (left, top, width, height) = match pane {
+                ActivePane::Left => {
+                    let is_grid = matches!(self.view_mode, ViewMode::Grid);
+                    let list_top = TOP_CONTENT_OFFSET + if is_grid { 0.0 } else { 24.0 };
+                    (
+                        180.0,
+                        list_top,
+                        left_width,
+                        (content_bottom - list_top).max(0.0),
+                    )
+                }
+                ActivePane::Right => {
+                    let list_top = TOP_CONTENT_OFFSET + 28.0 + 24.0;
+                    (
+                        180.0 + left_width + 1.0,
+                        list_top,
+                        (main_width - left_width - 1.0).max(0.0),
+                        (content_bottom - list_top).max(0.0),
+                    )
+                }
+            };
+            out.push(
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .w(px(width))
+                    .h(px(height))
+                    .border_1()
+                    .border_color(theme.accent)
+                    .bg(gpui::rgba(0xE6394614))
+                    .into_any_element(),
+            );
+        }
+
         let sidebar_drop_line = self
             .folder_drag
             .as_ref()
@@ -85,6 +195,12 @@ impl FinderView {
                     None
                 }
             });
+        let sidebar_drop_line = sidebar_drop_line.or_else(|| {
+            self.drag_sidebar_pin_index().map(|index| {
+                let favorites_top = TOP_CONTENT_OFFSET + SIDEBAR_FAVORITES_TOP_OFFSET;
+                favorite_drop_y(&self.favorites, index, favorites_top)
+            })
+        });
         if let Some(line_y) = sidebar_drop_line {
             out.push(
                 div()

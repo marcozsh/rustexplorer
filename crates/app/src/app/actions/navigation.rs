@@ -102,7 +102,6 @@ impl FinderView {
         self.current_listing = entries;
         self.cached_results = self.search_current_listing();
         self.apply_sort();
-        self.thumb_service.cancel_pending();
         self.left_scroll
             .scroll_to_item_strict(0, ScrollStrategy::Top);
         self.left_grid_scroll
@@ -225,6 +224,7 @@ impl FinderView {
     }
 
     pub(crate) fn right_navigate_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.clear_thumbnail_cache();
         self.active_pane = ActivePane::Right;
         if path == self.right_path {
             return;
@@ -241,6 +241,7 @@ impl FinderView {
     }
 
     pub(crate) fn right_go_back(&mut self, cx: &mut Context<Self>) {
+        self.clear_thumbnail_cache();
         self.active_pane = ActivePane::Right;
         if self.right_history_index > 0 {
             self.right_history_index -= 1;
@@ -252,6 +253,7 @@ impl FinderView {
     }
 
     pub(crate) fn right_go_forward(&mut self, cx: &mut Context<Self>) {
+        self.clear_thumbnail_cache();
         self.active_pane = ActivePane::Right;
         if self.right_history_index + 1 < self.right_history.len() {
             self.right_history_index += 1;
@@ -289,7 +291,7 @@ impl FinderView {
         }
         self.last_search_query = self.search_input.clone();
         self.cached_results = self.search_current_listing();
-        self.thumb_service.cancel_pending();
+        self.clear_thumbnail_cache();
         self.left_scroll
             .scroll_to_item_strict(0, ScrollStrategy::Top);
         self.left_grid_scroll
@@ -321,6 +323,7 @@ impl FinderView {
     }
 
     pub(crate) fn navigate_to_location(&mut self, location: Location, cx: &mut Context<Self>) {
+        self.clear_thumbnail_cache();
         self.active_tab_mut().navigate_to_location(location);
         self.reset_search();
         self.update_directory_listing();
@@ -407,6 +410,7 @@ impl FinderView {
 
     pub(crate) fn navigate_to_parent(&mut self, cx: &mut Context<Self>) {
         if self.active_tab_mut().go_up() {
+            self.clear_thumbnail_cache();
             self.reset_search();
             self.update_directory_listing();
             cx.notify();
@@ -415,6 +419,7 @@ impl FinderView {
 
     pub(crate) fn go_back(&mut self, cx: &mut Context<Self>) {
         if self.active_tab_mut().go_back() {
+            self.clear_thumbnail_cache();
             self.reset_search();
             self.update_directory_listing();
             cx.notify();
@@ -423,6 +428,7 @@ impl FinderView {
 
     pub(crate) fn go_forward(&mut self, cx: &mut Context<Self>) {
         if self.active_tab_mut().go_forward() {
+            self.clear_thumbnail_cache();
             self.reset_search();
             self.update_directory_listing();
             cx.notify();

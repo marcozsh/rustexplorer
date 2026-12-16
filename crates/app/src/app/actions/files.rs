@@ -261,7 +261,7 @@ impl FinderView {
         self.search_cursor_visible = true;
         self.last_search_query = self.search_input.clone();
         self.cached_results = self.search_current_listing();
-        self.thumb_service.cancel_pending();
+        self.clear_thumbnail_cache();
         self.left_scroll
             .scroll_to_item_strict(0, ScrollStrategy::Top);
         self.left_grid_scroll

@@ -15,6 +15,7 @@ impl FinderView {
         }
         self.tabs.push(Tab::new_location(location));
         self.active_tab = self.tabs.len() - 1;
+        self.clear_thumbnail_cache();
         self.reset_search();
         self.update_directory_listing();
         cx.notify();
@@ -71,6 +72,7 @@ impl FinderView {
         if self.active_tab >= self.tabs.len() {
             self.active_tab = self.tabs.len() - 1;
         }
+        self.clear_thumbnail_cache();
         self.reset_search();
         self.update_directory_listing();
         cx.notify();
@@ -79,6 +81,7 @@ impl FinderView {
     pub(crate) fn switch_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
         if idx < self.tabs.len() {
             self.active_tab = idx;
+            self.clear_thumbnail_cache();
             self.reset_search();
             self.update_directory_listing();
             cx.notify();

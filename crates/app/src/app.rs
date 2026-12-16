@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
@@ -132,6 +132,10 @@ pub(crate) struct FinderView {
     // Icons & image thumbnails
     icon_cache: HashMap<String, Option<Arc<GpuiImage>>>,
     thumb_cache: HashMap<String, ThumbState>,
+    /// LRU order (least recently used first) for `thumb_cache`.
+    thumb_order: VecDeque<String>,
+    /// Bumped whenever `thumb_cache` is cleared so late async results are ignored.
+    thumb_generation: u64,
     thumb_service: ThumbnailService,
     icon_scale: f32,
     sort_descending: bool,
@@ -148,7 +152,12 @@ pub(crate) struct FinderView {
     // Mouse drag rectangle (marquee) selection
     marquee: Option<MarqueeState>,
     pointer_on_item: bool,
-    pointer_folder: Option<(String, String)>,
+    pointer_drag: Option<PointerDrag>,
+    file_drag: Option<FileDragState>,
+    /// HWND of the window that owns the active drag (kept even if focus moves away).
+    drag_source_hwnd: isize,
+    /// Incremented when a drag begins; the drag-out watcher stops when it no longer matches.
+    drag_watch_generation: u64,
     folder_drag: Option<FolderDragState>,
     window_drag: Option<WindowDragState>,
 }
@@ -298,6 +307,8 @@ impl FinderView {
             right_scroll: UniformListScrollHandle::new(),
             icon_cache: HashMap::new(),
             thumb_cache: HashMap::new(),
+            thumb_order: VecDeque::new(),
+            thumb_generation: 0,
             thumb_service: ThumbnailService::new(),
             icon_scale: 1.0,
             sort_descending: false,
@@ -310,7 +321,10 @@ impl FinderView {
             saved_right_scroll: Default::default(),
             marquee: None,
             pointer_on_item: false,
-            pointer_folder: None,
+            pointer_drag: None,
+            file_drag: None,
+            drag_source_hwnd: 0,
+            drag_watch_generation: 0,
             folder_drag: None,
             window_drag: None,
         };

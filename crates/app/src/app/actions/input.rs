@@ -6,22 +6,22 @@ impl FinderView {
             .as_ref()
             .is_some_and(|marquee| marquee.dragging)
             || self.folder_drag.as_ref().is_some_and(|drag| drag.dragging)
+            || self.file_drag.as_ref().is_some_and(|drag| drag.dragging)
     }
 
-    pub(crate) fn start_marquee(&mut self, event: &gpui::MouseDownEvent, pane: ActivePane) {
+    pub(crate) fn start_marquee(
+        &mut self,
+        event: &gpui::MouseDownEvent,
+        pane: ActivePane,
+        cx: &mut Context<Self>,
+    ) {
         let started_on_item = self.pointer_on_item;
         self.pointer_on_item = false;
-        let folder = self.pointer_folder.take();
+        let pointer = self.pointer_drag.take();
         if started_on_item {
-            if let Some((path, name)) = folder {
-                self.folder_drag = Some(FolderDragState {
-                    path,
-                    name,
-                    from_index: None,
-                    start: event.position,
-                    current: event.position,
-                    dragging: false,
-                });
+            if let Some(pointer) = pointer {
+                self.begin_file_drag(pointer, event.position);
+                cx.notify();
             }
             return;
         }
@@ -67,6 +67,89 @@ impl FinderView {
                 }
                 let dragging = drag.dragging;
                 self.folder_drag = Some(drag);
+                if dragging {
+                    cx.notify();
+                }
+            }
+            return;
+        }
+        if self.file_drag.is_some() {
+            // Don't cancel only because GPUI lost the pressed-button state: a focus
+            // change (Alt-Tab) can make moves report `None` while the physical
+            // button is still held. The watcher also supervises actual button state.
+            if event.pressed_button != Some(gpui::MouseButton::Left)
+                && !super::drag_drop::left_button_still_down()
+            {
+                self.file_drag = None;
+                cx.notify();
+                return;
+            }
+            if let Some(mut drag) = self.file_drag.take() {
+                let mut started_dragging = false;
+                drag.current = event.position;
+                if !drag.dragging {
+                    let dx = (drag.current.x - drag.start.x) / px(1.);
+                    let dy = (drag.current.y - drag.start.y) / px(1.);
+                    if dx.abs() >= 4.0 || dy.abs() >= 4.0 {
+                        drag.dragging = true;
+                        started_dragging = true;
+                        self.drag_watch_generation = self.drag_watch_generation.wrapping_add(1);
+                        self.drag_source_hwnd = current_window_hwnd() as isize;
+                        self.active_pane = drag.source_pane;
+                        if let Some(path) = drag.select_only.take() {
+                            match drag.source_pane {
+                                ActivePane::Right if self.dual_pane => {
+                                    self.right_selected.clear();
+                                    self.right_selected.insert(path);
+                                }
+                                _ => {
+                                    self.current_selected_mut().clear();
+                                    self.current_selected_mut().insert(path);
+                                }
+                            }
+                            self.refresh_preview_for_selection(cx);
+                        }
+                    }
+                }
+                let dragging = drag.dragging;
+                if dragging {
+                    let viewport = window.viewport_size();
+                    let vw = viewport.width / px(1.);
+                    let vh = viewport.height / px(1.);
+                    let x = drag.current.x / px(1.);
+                    let y = drag.current.y / px(1.);
+                    if x < 0.0 || y < 0.0 || x > vw || y > vh {
+                        // Outside the window: hand over to a native OLE drag so the
+                        // files can be dropped on Explorer, browsers, editors, etc.
+                        self.start_native_drag_out(drag.paths, self.drag_source_hwnd, cx);
+                        cx.notify();
+                        return;
+                    }
+                    self.autoscroll_for_file_drag(&drag, vw, vh);
+                    let target = self.resolve_drop_target(x, y, vw, vh, &drag.paths);
+                    let effect = target
+                        .as_ref()
+                        .filter(|target| !matches!(target, DropDestination::SidebarPin(_)))
+                        .and_then(|target| {
+                            self.destination_path(target).map(|destination| {
+                                self.drag_effect_for(
+                                    &drag.paths,
+                                    &destination,
+                                    event.modifiers.control,
+                                    event.modifiers.shift,
+                                )
+                            })
+                        });
+                    drag.hover = target;
+                    drag.effect = effect;
+                }
+                self.file_drag = Some(drag);
+                if started_dragging {
+                    let generation = self.drag_watch_generation;
+                    let source_hwnd = self.drag_source_hwnd;
+                    let client_rect = client_screen_rect_for(source_hwnd);
+                    self.spawn_drag_out_watch(generation, source_hwnd, client_rect, cx);
+                }
                 if dragging {
                     cx.notify();
                 }
@@ -161,6 +244,42 @@ impl FinderView {
                     }
                 }
                 cx.notify();
+            }
+            return;
+        }
+        if let Some(drag) = self.file_drag.take() {
+            if drag.dragging {
+                let viewport = window.viewport_size();
+                let vw = viewport.width / px(1.);
+                let vh = viewport.height / px(1.);
+                let x = event.position.x / px(1.);
+                let y = event.position.y / px(1.);
+                let target = self.resolve_drop_target(x, y, vw, vh, &drag.paths);
+                match target {
+                    Some(target) => {
+                        let control = event.modifiers.control;
+                        let shift = event.modifiers.shift;
+                        let effect = self
+                            .destination_path(&target)
+                            .map(|destination| {
+                                self.drag_effect_for(&drag.paths, &destination, control, shift)
+                            })
+                            .unwrap_or(DragEffect::Copy);
+                        self.perform_file_drop_to_target(
+                            drag.paths,
+                            target,
+                            effect,
+                            Some(drag.source_pane),
+                            cx,
+                        );
+                    }
+                    None => {
+                        self.status_text = SharedString::from(
+                            "Drop items onto a folder, a sidebar favorite, or an empty area of a pane",
+                        );
+                        cx.notify();
+                    }
+                }
             }
             return;
         }
@@ -546,7 +665,14 @@ impl FinderView {
         }
 
         if key == "escape" {
-            if self.context_menu.visible {
+            if self.file_drag.is_some() || self.folder_drag.is_some() {
+                // Cancel an in-progress in-app drag.
+                self.file_drag = None;
+                self.folder_drag = None;
+                self.drag_watch_generation = self.drag_watch_generation.wrapping_add(1);
+                self.status_text = SharedString::from("Drag cancelled");
+                cx.notify();
+            } else if self.context_menu.visible {
                 self.context_menu.visible = false;
                 cx.notify();
             } else if self.sidebar_menu.visible {

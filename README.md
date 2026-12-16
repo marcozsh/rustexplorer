@@ -20,16 +20,18 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
   - Usa las fuentes e iconos de Windows 11 (`Segoe Fluent Icons` y `Segoe UI Variable`).
 - **Vistas de archivos**:
   - Vista de detalles (columnas: nombre, tamaño, modificado, tipo)
-  - Vista en cuadrícula con tarjetas
+  - Vista en cuadrícula con tarjetas: los nombres se ajustan en hasta 3 líneas (sin cortar el título en una sola línea) y las tarjetas tienen espacio reservado para el nombre completo y la etiqueta de color
 - **Miniaturas de imágenes** en todas las vistas:
   - Generación en segundo plano con un pool fijo de 2 workers.
   - Solo se generan miniaturas de los elementos visibles.
-  - Caché en disco en `%LOCALAPPDATA%\\RustExplorer\\thumbnails` (PNG 128px).
-  - Cola limitada y cancelación de trabajos pendientes al cambiar de carpeta o buscador.
+  - Caché en disco en `%LOCALAPPDATA%\RustExplorer\thumbnails` (PNG 128px).
+  - Caché en memoria **LRU acotada** (máximo 192 miniaturas decodificadas): las entradas más viejas se descartan y se recargan desde la caché en disco cuando vuelven a ser visibles.
+  - La caché en memoria se vacía al cambiar de carpeta o de búsqueda y se cancelan los trabajos pendientes.
 - **Iconos de archivos**:
   - En Windows usa los iconos del shell (`SHGetFileInfoW`) para tipos comunes (`.zip`, `.rar`, imágenes, PDF, etc.).
   - Archivos con icono propio incrustado (`.exe`, `.lnk`, `.msi`, etc.) usan su propio icono.
   - Fallback con iconos por categoría si el icono del sistema no está disponible.
+- **Memoria acotada**: la caché de iconos del shell está limitada a 512 entradas; la imagen grande de la vista previa se libera al cerrarla o al cambiar la selección; las listas virtualizadas solo conservan lo visible.
 - **Navegación**:
   - Acepta una ruta como argumento de línea de comandos: `rustexplorer.exe "C:\carpeta"` abre esa carpeta como pestaña inicial, `rustexplorer.exe "C:\archivo.zip"` lo abre como carpeta virtual y, si se pasa otro archivo, abre su carpeta contenedora. Sirve para registrar RustExplorer como manejador de carpetas en Windows (`"%1"`).
   - Pestañas múltiples.
@@ -82,6 +84,13 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
   - El panel se actualiza automáticamente al cambiar la selección.
   - **Panel redimensionable**: arrastra el borde izquierdo del panel de vista previa con el mouse para cambiar su ancho.
 - **Tema oscuro** opaco.
+
+- **Arrastrar y soltar (drag & drop)**:
+  - **Dentro de la app**: arrastra uno o varios elementos (si el elemento bajo el cursor no estaba seleccionado, se selecciona solo) a una carpeta de la lista o de la cuadrícula, al área vacía de un panel (mueve a la carpeta actual de ese panel), a la fila `..` (carpeta padre) o a un favorito/unidad de la barra lateral. Un único directorio arrastrado a la barra lateral se ancla como favorito en la posición indicada (con línea de inserción).
+  - **Reglas de copia/movimiento**: por defecto mueve dentro del mismo volumen y copia entre volúmenes distintos (como el Explorador de Windows); `Ctrl` fuerza copia y `Shift` fuerza movimiento. Al copiar en la misma carpeta se generan nombres únicos (`archivo - Copy.ext`).
+  - **Feedback visual**: etiqueta flotante con el nombre o la cantidad de elementos y la acción (`Move`/`Copy`/`Pin to sidebar`), resaltado del destino (fila, tarjeta o panel) y desplazamiento automático al acercarse a los bordes superior/inferior de la lista. `Esc` cancela el arrastre.
+  - **Hacia otras aplicaciones**: al salir el cursor de la ventana se inicia un arrastre OLE nativo (`CF_HDROP` con `DoDragDrop` en el hilo de UI): se pueden soltar archivos en el Explorador de Windows, editores y en un `<input type="file">` del navegador. Si se cambia de ventana con `Alt+Tab` mientras se mantiene el botón apretado, el arrastre se transfiere a OLE y sigue activo bajo el cursor aunque RustExplorer pierda el foco (el destino recibe el archivo al soltar). `Esc` o soltar fuera de un destino válido cancela.
+  - **Desde otras aplicaciones**: arrastrar archivos desde el Explorador u otra app a una carpeta, favorito o área vacía de un panel los mueve/copia según las mismas reglas; soltar un único directorio en la barra lateral lo ancla. Dentro de un ZIP no se permite arrastrar hacia fuera ni recibir soltados.
 
 ## Requisitos
 

@@ -28,7 +28,7 @@ pub(crate) enum SortMode {
     Size,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ActivePane {
     Left,
     Right,
@@ -51,6 +51,60 @@ pub(crate) struct FolderDragState {
     pub(crate) start: gpui::Point<gpui::Pixels>,
     pub(crate) current: gpui::Point<gpui::Pixels>,
     pub(crate) dragging: bool,
+}
+
+/// Payload captured on left mouse-down over a file-list row, before the drag threshold is crossed.
+#[derive(Clone)]
+pub(crate) struct PointerDrag {
+    pub(crate) path: String,
+    pub(crate) name: String,
+    pub(crate) is_dir: bool,
+    pub(crate) pane: ActivePane,
+    pub(crate) was_selected: bool,
+}
+
+/// Action performed when dropping dragged items (Explorer-style modifier + volume rules).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum DragEffect {
+    Copy,
+    Move,
+}
+
+impl DragEffect {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            DragEffect::Copy => "Copy",
+            DragEffect::Move => "Move",
+        }
+    }
+}
+
+/// Resolved drop location under the pointer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DropDestination {
+    /// A folder row/card, or a favorite in the sidebar.
+    Folder(PathBuf),
+    /// Empty area of a file pane (left or right): drop into that pane's current folder.
+    Pane(ActivePane),
+    /// A sidebar favorite row (index into `favorites`).
+    SidebarFavorite(usize),
+    /// Inserting a single dragged folder into the pinned favorites list at this index.
+    SidebarPin(usize),
+}
+
+/// Active in-app drag of one or more files/folders from a file list.
+#[derive(Clone)]
+pub(crate) struct FileDragState {
+    pub(crate) paths: Vec<PathBuf>,
+    pub(crate) label: String,
+    pub(crate) source_pane: ActivePane,
+    /// When the drag started on an unselected item, select only it once dragging begins.
+    pub(crate) select_only: Option<String>,
+    pub(crate) start: gpui::Point<gpui::Pixels>,
+    pub(crate) current: gpui::Point<gpui::Pixels>,
+    pub(crate) dragging: bool,
+    pub(crate) hover: Option<DropDestination>,
+    pub(crate) effect: Option<DragEffect>,
 }
 
 /// Manual drag of the frameless window by its title bar (tab strip).

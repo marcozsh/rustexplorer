@@ -1,5 +1,11 @@
 use super::super::*;
 
+/// Maximum decoded thumbnails kept in memory (128 px textures). Older entries
+/// are evicted LRU-style; they are regenerated from the disk cache when visible again.
+const MAX_THUMBNAIL_CACHE: usize = 192;
+/// Maximum shell icons kept in memory (most are keyed by extension, so this is generous).
+const MAX_ICON_CACHE: usize = 512;
+
 impl FinderView {
     pub(crate) fn ensure_icon(
         &mut self,
@@ -13,8 +19,41 @@ impl FinderView {
         }
         let png_bytes = icons::load_shell_icon_png(path, is_dir, ext, &key);
         let image = png_bytes.map(|bytes| Arc::new(GpuiImage::from_bytes(ImageFormat::Png, bytes)));
+        if self.icon_cache.len() >= MAX_ICON_CACHE {
+            self.icon_cache.clear();
+        }
         self.icon_cache.insert(key, image.clone());
         image
+    }
+
+    /// Drop all decoded thumbnails and invalidate in-flight requests so their
+    /// results are not inserted after navigating to another folder.
+    pub(crate) fn clear_thumbnail_cache(&mut self) {
+        self.thumb_cache.clear();
+        self.thumb_order.clear();
+        self.thumb_generation = self.thumb_generation.wrapping_add(1);
+        self.thumb_service.cancel_pending();
+    }
+
+    fn touch_thumbnail(&mut self, path: &str) {
+        if let Some(position) = self.thumb_order.iter().position(|entry| entry == path) {
+            if let Some(key) = self.thumb_order.remove(position) {
+                self.thumb_order.push_back(key);
+            }
+        } else {
+            self.thumb_order.push_back(path.to_string());
+        }
+        while self.thumb_order.len() > MAX_THUMBNAIL_CACHE {
+            let Some(oldest) = self.thumb_order.pop_front() else {
+                break;
+            };
+            self.thumb_cache.remove(&oldest);
+        }
+    }
+
+    fn insert_thumbnail_state(&mut self, path: String, state: ThumbState) {
+        self.thumb_cache.insert(path.clone(), state);
+        self.touch_thumbnail(&path);
     }
 
     pub(crate) fn ensure_thumbnail(
@@ -23,34 +62,51 @@ impl FinderView {
         cx: &mut Context<Self>,
     ) -> Option<Arc<GpuiImage>> {
         match self.thumb_cache.get(path) {
-            Some(ThumbState::Ready(image)) => return Some(image.clone()),
+            Some(ThumbState::Ready(image)) => {
+                let image = image.clone();
+                self.touch_thumbnail(path);
+                return Some(image);
+            }
             Some(_) => return None,
             None => {}
         }
-        if self.thumb_cache.len() > 2000 {
-            self.thumb_cache.clear();
-        }
-        self.thumb_cache
-            .insert(path.to_string(), ThumbState::Loading);
+        self.insert_thumbnail_state(path.to_string(), ThumbState::Loading);
         let path_owned = path.to_string();
-        let rx = self.thumb_service.enqueue(path.to_string());
+        let generation = self.thumb_generation;
+        let rx = self.thumb_service.enqueue(path_owned.clone());
         cx.spawn(async move |this, cx| {
             let outcome = rx.await.unwrap_or(ThumbOutcome::Cancelled);
-            let _ = this.update(cx, |view, cx| match outcome {
-                ThumbOutcome::Ready(bytes) => {
-                    view.thumb_cache.insert(
-                        path_owned,
-                        ThumbState::Ready(Arc::new(GpuiImage::from_bytes(ImageFormat::Png, bytes))),
-                    );
-                    cx.notify();
+            let _ = this.update(cx, |view, cx| {
+                // Directory changed while this thumbnail was being decoded.
+                if view.thumb_generation != generation {
+                    return;
                 }
-                ThumbOutcome::Failed => {
-                    view.thumb_cache.insert(path_owned, ThumbState::Failed);
-                    cx.notify();
-                }
-                ThumbOutcome::Cancelled => {
-                    view.thumb_cache.remove(&path_owned);
-                    cx.notify();
+                match outcome {
+                    ThumbOutcome::Ready(bytes) => {
+                        view.insert_thumbnail_state(
+                            path_owned,
+                            ThumbState::Ready(Arc::new(GpuiImage::from_bytes(
+                                ImageFormat::Png,
+                                bytes,
+                            ))),
+                        );
+                        cx.notify();
+                    }
+                    ThumbOutcome::Failed => {
+                        view.insert_thumbnail_state(path_owned, ThumbState::Failed);
+                        cx.notify();
+                    }
+                    ThumbOutcome::Cancelled => {
+                        view.thumb_cache.remove(&path_owned);
+                        if let Some(position) = view
+                            .thumb_order
+                            .iter()
+                            .position(|entry| entry == &path_owned)
+                        {
+                            view.thumb_order.remove(position);
+                        }
+                        cx.notify();
+                    }
                 }
             });
         })
@@ -68,7 +124,8 @@ impl FinderView {
 
     pub(crate) fn grid_card_size(&self) -> (f32, f32) {
         let icon = self.grid_icon_size();
-        ((icon + 40.0).max(88.0), (icon + 40.0).max(72.0))
+        // Room for wrapped names (up to 3 lines) and the optional tag dot.
+        ((icon + 56.0).max(96.0), (icon + 72.0).max(96.0))
     }
 
     pub(crate) fn entry_visual(
@@ -191,16 +248,30 @@ impl FinderView {
         } else {
             path.clone()
         };
-        let bg_color = if is_selected {
+        let drop_hover = self.drag_hover_folder(&path);
+        let bg_color = if drop_hover {
+            gpui::rgba(0xE6394640)
+        } else if is_selected {
             theme.bg_tertiary
         } else {
             theme.bg_primary
         };
-        let ext_upper = extension.to_uppercase();
-        let drag_folder = if is_dir && !is_parent {
-            Some((path.clone(), name.clone()))
+        let border_color = if drop_hover {
+            theme.accent
         } else {
+            theme.border
+        };
+        let ext_upper = extension.to_uppercase();
+        let pointer_drag = if is_parent || self.in_zip().is_some() {
             None
+        } else {
+            Some(PointerDrag {
+                path: path.clone(),
+                name: name.clone(),
+                is_dir,
+                pane: ActivePane::Left,
+                was_selected: is_selected,
+            })
         };
         let visual = self.entry_visual(&path, is_dir, is_parent, &extension, visual_size, cx);
 
@@ -213,7 +284,7 @@ impl FinderView {
                 .items_center()
                 .px_4()
                 .border_b(px(0.5))
-                .border_color(theme.border)
+                .border_color(border_color)
                 .bg(bg_color)
                 .hover(|s| s.bg(theme.bg_hover))
                 .id(gpui::ElementId::Name(id_path.into()))
@@ -221,7 +292,7 @@ impl FinderView {
                     gpui::MouseButton::Left,
                     cx.listener(move |this, _, _, _| {
                         this.pointer_on_item = true;
-                        this.pointer_folder = drag_folder.clone();
+                        this.pointer_drag = pointer_drag.clone();
                     }),
                 )
                 .on_mouse_down(
@@ -386,15 +457,24 @@ impl FinderView {
             let click_path = path.clone();
             let context_path = path.clone();
             let middle_path = path.clone();
-            let bg_color = if is_selected {
+            let drop_hover = self.drag_hover_folder(&path);
+            let bg_color = if drop_hover {
+                gpui::rgba(0xE6394640)
+            } else if is_selected {
                 theme.bg_tertiary
             } else {
                 theme.bg_primary
             };
-            let drag_folder = if is_dir && !is_parent {
-                Some((path.clone(), name.clone()))
-            } else {
+            let pointer_drag = if is_parent || self.in_zip().is_some() {
                 None
+            } else {
+                Some(PointerDrag {
+                    path: path.clone(),
+                    name: name.clone(),
+                    is_dir,
+                    pane: ActivePane::Left,
+                    was_selected: is_selected,
+                })
             };
             let visual = self.entry_visual(&path, is_dir, is_parent, &extension, grid_icon, cx);
             cards.push(
@@ -409,6 +489,9 @@ impl FinderView {
                     .gap_1()
                     .bg(bg_color)
                     .rounded(px(6.))
+                    .when(drop_hover, |this| {
+                        this.border_1().border_color(theme.accent)
+                    })
                     .p_1()
                     .hover(|s| s.bg(theme.bg_hover))
                     .id(gpui::ElementId::Name(format!("grid_{}", path).into()))
@@ -416,7 +499,7 @@ impl FinderView {
                         gpui::MouseButton::Left,
                         cx.listener(move |this, _, _, _| {
                             this.pointer_on_item = true;
-                            this.pointer_folder = drag_folder.clone();
+                            this.pointer_drag = pointer_drag.clone();
                         }),
                     )
                     .on_mouse_down(
@@ -500,7 +583,8 @@ impl FinderView {
                             .text_xs()
                             .text_color(text_color)
                             .text_center()
-                            .truncate()
+                            .whitespace_normal()
+                            .line_clamp(3)
                             .child(name),
                     )
                     .when_some(tag_color, |this, tc| {
@@ -569,15 +653,29 @@ impl FinderView {
         } else {
             format!("right_{}", path)
         };
-        let bg_color = if is_selected {
+        let drop_hover = self.drag_hover_folder(&path);
+        let bg_color = if drop_hover {
+            gpui::rgba(0xE6394640)
+        } else if is_selected {
             theme.bg_tertiary
         } else {
             theme.bg_primary
         };
-        let drag_folder = if is_dir && !is_parent {
-            Some((path.clone(), name.clone()))
+        let border_color = if drop_hover {
+            theme.accent
         } else {
+            theme.border
+        };
+        let pointer_drag = if is_parent {
             None
+        } else {
+            Some(PointerDrag {
+                path: path.clone(),
+                name: name.clone(),
+                is_dir,
+                pane: ActivePane::Right,
+                was_selected: is_selected,
+            })
         };
 
         Some(
@@ -589,7 +687,7 @@ impl FinderView {
                 .items_center()
                 .px_4()
                 .border_b(px(0.5))
-                .border_color(theme.border)
+                .border_color(border_color)
                 .bg(bg_color)
                 .hover(|s| s.bg(theme.bg_hover))
                 .id(gpui::ElementId::Name(row_id.into()))
@@ -597,7 +695,7 @@ impl FinderView {
                     gpui::MouseButton::Left,
                     cx.listener(move |this, _, _, _| {
                         this.pointer_on_item = true;
-                        this.pointer_folder = drag_folder.clone();
+                        this.pointer_drag = pointer_drag.clone();
                     }),
                 )
                 .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {

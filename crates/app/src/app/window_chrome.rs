@@ -58,6 +58,48 @@ pub(crate) fn perform_caption_action(action: CaptionAction) {
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn perform_caption_action(_action: CaptionAction) {}
 
+/// HWND of the window that currently has keyboard focus (any process).
+#[cfg(target_os = "windows")]
+pub(crate) fn foreground_window_hwnd() -> isize {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    unsafe { GetForegroundWindow() as isize }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn foreground_window_hwnd() -> isize {
+    0
+}
+
+/// Screen-space bounds of a window's client area (physical pixels).
+#[cfg(target_os = "windows")]
+pub(crate) fn client_screen_rect_for(hwnd: isize) -> Option<(i32, i32, i32, i32)> {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+    if hwnd == 0 {
+        return None;
+    }
+    let mut rect = RECT::default();
+    if unsafe { GetClientRect(hwnd as _, &mut rect) } == 0 {
+        return None;
+    }
+    let mut top_left = POINT { x: 0, y: 0 };
+    let mut bottom_right = POINT {
+        x: rect.right,
+        y: rect.bottom,
+    };
+    unsafe {
+        ClientToScreen(hwnd as _, &mut top_left);
+        ClientToScreen(hwnd as _, &mut bottom_right);
+    }
+    Some((top_left.x, top_left.y, bottom_right.x, bottom_right.y))
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn client_screen_rect_for(_hwnd: isize) -> Option<(i32, i32, i32, i32)> {
+    None
+}
+
 #[cfg(target_os = "windows")]
 pub(crate) fn screen_cursor_pos() -> (i32, i32) {
     use windows_sys::Win32::Foundation::POINT;

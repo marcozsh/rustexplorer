@@ -76,7 +76,7 @@ impl Render for FinderView {
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, window, cx| {
                 window.focus(&this.focus_handle);
                 this.pointer_on_item = false;
-                this.pointer_folder = None;
+                this.pointer_drag = None;
                 if this.search_focused {
                     this.search_focused = false;
                     this.search_cursor_visible = true;
@@ -84,6 +84,17 @@ impl Render for FinderView {
                 }
             }))
             .on_mouse_down(gpui::MouseButton::Right, cx.listener(Self::on_right_click))
+            .on_drop::<gpui::ExternalPaths>({
+                let view = cx.entity();
+                move |paths: &gpui::ExternalPaths, window: &mut Window, cx: &mut App| {
+                    let position = window.mouse_position();
+                    let viewport = window.viewport_size();
+                    let dropped: Vec<PathBuf> = paths.paths().to_vec();
+                    let _ = view.update(cx, |this, cx| {
+                        this.handle_external_paths_drop(dropped, position, viewport, cx);
+                    });
+                }
+            })
             // ─── Top bar (tabs + navigation/address/search + command bar) ───
             .child(top_bar)
             // ─── Main content ─────────────────────────────
@@ -110,8 +121,8 @@ impl Render for FinderView {
                             ))
                             .child(
                                 div().flex_1().min_h(px(0.)).flex().flex_col()
-                                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event, _, _| {
-                                        this.start_marquee(event, ActivePane::Left);
+                                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event, _, cx| {
+                                        this.start_marquee(event, ActivePane::Left, cx);
                                     }))
                                     .on_mouse_down(gpui::MouseButton::Right, cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                                         this.open_empty_context_menu_at(event, ActivePane::Left, cx);
@@ -166,8 +177,8 @@ impl Render for FinderView {
                                         .child(div().w(px(64.)).text_color(theme.text_secondary).text_xs().child("Type")))
                                     .child(
                                         div().flex_1().min_h(px(0.)).flex().flex_col()
-                                            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event, _, _| {
-                                                this.start_marquee(event, ActivePane::Right);
+                                            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event, _, cx| {
+                                                this.start_marquee(event, ActivePane::Right, cx);
                                             }))
                                             .on_mouse_down(gpui::MouseButton::Right, cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                                                 this.open_empty_context_menu_at(event, ActivePane::Right, cx);

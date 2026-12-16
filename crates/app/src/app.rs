@@ -1,0 +1,372 @@
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
+
+use gpui::{
+    div, img, prelude::*, px, relative, size, uniform_list, App, AppContext, Bounds, Context,
+    FocusHandle, Image as GpuiImage, ImageFormat, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, Render, ScrollStrategy, SharedString, Styled, StyledImage, TitlebarOptions,
+    UniformListScrollHandle, Window, WindowBounds, WindowOptions,
+};
+
+use rustexplorer_core::ops;
+use rustexplorer_core::ops::undo::UndoStack;
+use rustexplorer_core::preview::{self, PreviewContent};
+use rustexplorer_core::tags::{TagColor, TagStore};
+use rustexplorer_core::{FileIndex, IndexWatcher, SearchEngine};
+use serde::{Deserialize, Serialize};
+
+use crate::theme::ArchDarkTheme;
+use crate::thumbs::{ThumbOutcome, ThumbnailService};
+use crate::{archive, icons, pdf};
+
+mod actions;
+mod model;
+mod terminals;
+mod ui;
+mod util;
+mod window_chrome;
+use model::*;
+use terminals::*;
+use util::*;
+use window_chrome::*;
+
+const PREVIEW_MIN_WIDTH: f32 = 280.0;
+const PREVIEW_DEFAULT_WIDTH: f32 = 390.0;
+const PREVIEW_RESIZE_HANDLE_WIDTH: f32 = 5.0;
+
+const TOP_TAB_HEIGHT: f32 = 36.0;
+const TOP_NAV_HEIGHT: f32 = 46.0;
+const TOP_TOOLBAR_HEIGHT: f32 = 40.0;
+const TOP_CONTENT_OFFSET: f32 = TOP_TAB_HEIGHT + TOP_NAV_HEIGHT + TOP_TOOLBAR_HEIGHT;
+// Sidebar geometry used to compute pin/reorder drop targets (matches the row styling below).
+const SIDEBAR_FAVORITES_TOP_OFFSET: f32 = 27.0;
+const SIDEBAR_FAVORITE_ROW_HEIGHT: f32 = 30.5;
+// Altura de las filas de unidad de disco (título + barra de uso + texto de capacidad).
+const SIDEBAR_DRIVE_ROW_HEIGHT: f32 = 60.0;
+
+// Explorer-style top bar fonts (Segoe Fluent Icons ships with Windows 11;
+// on older systems GPUI falls back to the default font).
+const X_UI_FONT: &str = "Segoe UI Variable Text";
+const X_ICON_FONT: &str = "Segoe Fluent Icons";
+
+// ─── FinderView ───────────────────────────────────────────────
+
+pub(crate) struct FinderView {
+    theme: ArchDarkTheme,
+    search_input: String,
+    search_cursor: usize,
+    search_cursor_visible: bool,
+    search_focused: bool,
+    current_listing: Vec<rustexplorer_common::FileEntry>,
+    cached_results: Vec<rustexplorer_common::FileEntry>,
+    index: Arc<RwLock<FileIndex>>,
+    status_text: SharedString,
+    focus_handle: FocusHandle,
+
+    // Tabs
+    tabs: Vec<Tab>,
+    active_tab: usize,
+
+    // Dual pane
+    dual_pane: bool,
+    active_pane: ActivePane,
+    right_path: PathBuf,
+    right_history: Vec<PathBuf>,
+    right_history_index: usize,
+    right_results: Vec<rustexplorer_common::FileEntry>,
+    right_selected: HashSet<String>,
+
+    // View mode
+    view_mode: ViewMode,
+
+    // Search
+    last_search_query: String,
+
+    // Context menu
+    context_menu: ContextMenuState,
+    sidebar_menu: SidebarMenuState,
+
+    // Clipboard / operations
+    operation_mode: OperationMode,
+
+    // Rename
+    rename_state: RenameState,
+    create_input: Option<CreateInput>,
+
+    // Favorites
+    favorites: Vec<Favorite>,
+
+    // Watcher
+    _watcher: Option<IndexWatcher>,
+
+    // Preview
+    preview_visible: bool,
+    preview_width: f32,
+    preview_resizing: bool,
+    preview_resize_start_x: f32,
+    preview_resize_start_width: f32,
+    preview_content: Option<PreviewContent>,
+    preview_image: PreviewImageState,
+    preview_path: Option<String>,
+    pdf_page: u32,
+    pdf_page_count: u32,
+
+    // Undo/Redo
+    undo_stack: UndoStack,
+
+    // Tags
+    tag_store: TagStore,
+
+    // Bulk rename
+    bulk_rename: BulkRenameState,
+
+    // Content search
+    content_search: ContentSearchState,
+
+    // Virtualized list scroll handles
+    left_scroll: UniformListScrollHandle,
+    left_grid_scroll: UniformListScrollHandle,
+    right_scroll: UniformListScrollHandle,
+
+    // Icons & image thumbnails
+    icon_cache: HashMap<String, Option<Arc<GpuiImage>>>,
+    thumb_cache: HashMap<String, ThumbState>,
+    thumb_service: ThumbnailService,
+    icon_scale: f32,
+    sort_descending: bool,
+    sort_mode: SortMode,
+    sort_menu_visible: bool,
+    new_menu_visible: bool,
+    view_menu_visible: bool,
+
+    // Last rendered scroll offsets (restored while Ctrl+wheel zooms instead of scrolling)
+    saved_left_scroll: gpui::Point<gpui::Pixels>,
+    saved_left_grid_scroll: gpui::Point<gpui::Pixels>,
+    saved_right_scroll: gpui::Point<gpui::Pixels>,
+
+    // Mouse drag rectangle (marquee) selection
+    marquee: Option<MarqueeState>,
+    pointer_on_item: bool,
+    pointer_folder: Option<(String, String)>,
+    folder_drag: Option<FolderDragState>,
+    window_drag: Option<WindowDragState>,
+}
+
+/// Opens a new RustExplorer window, optionally starting at `start_path`.
+pub(crate) fn open_explorer_window(
+    cx: &mut App,
+    start_path: Option<PathBuf>,
+) -> anyhow::Result<()> {
+    let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
+    cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            // No native title bar: the tab strip acts as the custom title bar
+            // (drag region + Explorer-style minimize/maximize/close controls).
+            titlebar: Some(TitlebarOptions {
+                title: Some("RustExplorer".into()),
+                appears_transparent: true,
+                traffic_light_position: None,
+            }),
+            app_id: Some("RustExplorer".to_string()),
+            ..Default::default()
+        },
+        move |window, cx| {
+            window.set_window_title("RustExplorer");
+            window.set_app_id("RustExplorer");
+            cx.new(move |cx| FinderView::new(cx, start_path))
+        },
+    )?;
+    Ok(())
+}
+
+/// Resuelve la ruta recibida por línea de comandos a una ubicación inicial:
+/// - carpeta → se abre esa carpeta;
+/// - `.zip` → se abre como carpeta virtual (igual que desde la app);
+/// - otro archivo → se abre su carpeta contenedora;
+/// - ruta inexistente → `None` (se usa el directorio de trabajo actual).
+fn resolve_start_location(current_dir: &std::path::Path, raw: PathBuf) -> Option<Location> {
+    let path = if raw.is_absolute() {
+        raw
+    } else {
+        current_dir.join(raw)
+    };
+    if path.is_dir() {
+        return Some(Location::Fs(path));
+    }
+    if path.is_file() {
+        if archive::is_zip_path(&path) {
+            return Some(Location::Zip {
+                archive: path,
+                inner_dir: String::new(),
+            });
+        }
+        if let Some(parent) = path.parent() {
+            return Some(Location::Fs(parent.to_path_buf()));
+        }
+    }
+    None
+}
+
+impl FinderView {
+    pub(crate) fn new(cx: &mut Context<Self>, start_path: Option<PathBuf>) -> Self {
+        let current_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let start_location =
+            start_path.and_then(|path| resolve_start_location(&current_path, path));
+        let index_root = match &start_location {
+            Some(Location::Fs(path)) => path.clone(),
+            Some(Location::Zip { archive, .. }) => archive
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| current_path.clone()),
+            None => current_path.clone(),
+        };
+        // La caché del índice es única en la carpeta de datos; solo se reutiliza si
+        // fue construida para la misma raíz (CWD o carpeta pasada por argumento).
+        let index_path = get_index_path();
+        let cached_root = std::fs::read_to_string(get_index_root_path()).ok();
+        let cache_matches_root = cached_root
+            .as_deref()
+            .is_some_and(|cached| std::path::Path::new(cached.trim()) == index_root.as_path());
+        let index = if cache_matches_root && index_path.exists() {
+            match FileIndex::load(&index_path) {
+                Ok(idx) => Arc::new(RwLock::new(idx)),
+                Err(_) => Self::create_and_save_index(&index_path, &index_root),
+            }
+        } else {
+            Self::create_and_save_index(&index_path, &index_root)
+        };
+
+        let watcher = IndexWatcher::watch(Arc::clone(&index), &index_root).ok();
+
+        // Load tags (migra automáticamente los JSON legacy del directorio de trabajo)
+        let tags_path = get_tags_path();
+        migrate_cwd_file(&tags_path, ".rustexplorer_tags.json");
+        migrate_cwd_file(&tags_path, ".finder_tags.json");
+        let tag_store = TagStore::load(&tags_path).unwrap_or_default();
+
+        let mut view = Self {
+            theme: ArchDarkTheme::new(),
+            search_input: String::new(),
+            search_cursor: 0,
+            search_cursor_visible: true,
+            search_focused: false,
+            current_listing: Vec::new(),
+            cached_results: Vec::new(),
+            index,
+            status_text: SharedString::from("Listo"),
+            focus_handle: cx.focus_handle(),
+            tabs: vec![match start_location {
+                Some(location) => Tab::new_location(location),
+                None => Tab::new(current_path),
+            }],
+            active_tab: 0,
+            dual_pane: false,
+            active_pane: ActivePane::Left,
+            right_path: PathBuf::from("C:\\"),
+            right_history: vec![PathBuf::from("C:\\")],
+            right_history_index: 0,
+            right_results: Vec::new(),
+            right_selected: HashSet::new(),
+            view_mode: ViewMode::Details,
+            last_search_query: String::new(),
+            context_menu: ContextMenuState::default(),
+            sidebar_menu: SidebarMenuState::default(),
+            operation_mode: OperationMode::None,
+            rename_state: RenameState::default(),
+            create_input: None,
+            favorites: Self::load_favorites().unwrap_or_else(Self::default_favorites),
+            _watcher: watcher,
+            preview_visible: false,
+            preview_width: PREVIEW_DEFAULT_WIDTH,
+            preview_resizing: false,
+            preview_resize_start_x: 0.0,
+            preview_resize_start_width: PREVIEW_DEFAULT_WIDTH,
+            preview_content: None,
+            preview_image: PreviewImageState::None,
+            preview_path: None,
+            pdf_page: 0,
+            pdf_page_count: 0,
+            undo_stack: UndoStack::default(),
+            tag_store,
+            bulk_rename: BulkRenameState::default(),
+            content_search: ContentSearchState::default(),
+            left_scroll: UniformListScrollHandle::new(),
+            left_grid_scroll: UniformListScrollHandle::new(),
+            right_scroll: UniformListScrollHandle::new(),
+            icon_cache: HashMap::new(),
+            thumb_cache: HashMap::new(),
+            thumb_service: ThumbnailService::new(),
+            icon_scale: 1.0,
+            sort_descending: false,
+            sort_mode: SortMode::Name,
+            sort_menu_visible: false,
+            new_menu_visible: false,
+            view_menu_visible: false,
+            saved_left_scroll: Default::default(),
+            saved_left_grid_scroll: Default::default(),
+            saved_right_scroll: Default::default(),
+            marquee: None,
+            pointer_on_item: false,
+            pointer_folder: None,
+            folder_drag: None,
+            window_drag: None,
+        };
+
+        view.update_directory_listing();
+
+        // Blink the search caret at a low frequency without continuous rendering.
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(500))
+                .await;
+            let updated = this.update(cx, |view, cx| {
+                if view.search_focused {
+                    view.search_cursor_visible = !view.search_cursor_visible;
+                    cx.notify();
+                }
+            });
+            if updated.is_err() {
+                break;
+            }
+        })
+        .detach();
+
+        view
+    }
+
+    fn active_tab(&self) -> &Tab {
+        &self.tabs[self.active_tab]
+    }
+    fn active_tab_mut(&mut self) -> &mut Tab {
+        &mut self.tabs[self.active_tab]
+    }
+    fn current_location(&self) -> Location {
+        self.active_tab().location.clone()
+    }
+    fn in_zip(&self) -> Option<(PathBuf, String)> {
+        match &self.active_tab().location {
+            Location::Zip { archive, inner_dir } => Some((archive.clone(), inner_dir.clone())),
+            Location::Fs(_) => None,
+        }
+    }
+    fn current_path(&self) -> PathBuf {
+        match &self.active_tab().location {
+            Location::Fs(path) => path.clone(),
+            Location::Zip { archive, .. } => archive
+                .parent()
+                .map(|parent| parent.to_path_buf())
+                .unwrap_or_else(|| archive.clone()),
+        }
+    }
+    fn current_selected(&self) -> &HashSet<String> {
+        &self.active_tab().selected_files
+    }
+    fn current_selected_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.tabs[self.active_tab].selected_files
+    }
+
+    // ─── Directory listing ────────────────────────────────────
+}

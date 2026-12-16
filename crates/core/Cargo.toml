@@ -1,0 +1,37 @@
+[package]
+name = "rustexplorer-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rustexplorer-common.workspace = true
+
+# Indexación y filesystem
+jwalk.workspace = true
+notify.workspace = true
+notify-debouncer-mini.workspace = true
+ignore.workspace = true
+
+# Búsqueda
+nucleo.workspace = true
+nucleo-matcher.workspace = true
+regex.workspace = true
+
+# Serialización y storage
+bincode.workspace = true
+serde_json.workspace = true
+
+# Performance
+rayon.workspace = true
+crossbeam-channel.workspace = true
+dashmap.workspace = true
+lazy_static.workspace = true
+
+# Utilidades
+compact_str.workspace = true
+smallvec.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+serde.workspace = true
+chrono.workspace = true

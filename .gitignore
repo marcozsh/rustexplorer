@@ -1,0 +1,25 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# Legacy RustExplorer runtime data (old CWD-based files; data now lives in %LOCALAPPDATA%\RustExplorer
+# and these are migrated automatically if present)
+.rustexplorer_index.cache
+.rustexplorer_tags.json
+.rustexplorer_pinned.json
+.finder_index.cache
+.finder_tags.json
+.finder_pinned.json
+
+# Notas personales de desarrollo (no versionar)
+DEV_NOTES.md
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~

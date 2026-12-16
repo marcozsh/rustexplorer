@@ -1,0 +1,133 @@
+use super::super::*;
+
+impl FinderView {
+    pub(crate) fn show_preview_for(&mut self, path: &str, cx: &mut Context<Self>) {
+        let p = PathBuf::from(path);
+        let content = preview::generate_preview(&p);
+        let image_path = match &content {
+            PreviewContent::Image { path, .. } => Some(path.clone()),
+            _ => None,
+        };
+        let pdf_path = match &content {
+            PreviewContent::Pdf { path } => Some(path.clone()),
+            _ => None,
+        };
+        self.preview_content = Some(content);
+        self.preview_path = Some(path.to_string());
+        self.preview_visible = true;
+        self.pdf_page = 0;
+        self.pdf_page_count = 0;
+        self.preview_image = if image_path.is_some() || pdf_path.is_some() {
+            PreviewImageState::Loading
+        } else {
+            PreviewImageState::None
+        };
+
+        if let Some(image_path) = image_path {
+            let expected_path = path.to_string();
+            let task = cx.background_executor().spawn(async move {
+                icons::generate_thumbnail_png(std::path::Path::new(&image_path), 720)
+            });
+            cx.spawn(async move |this, cx| {
+                let result = task.await;
+                let _ = this.update(cx, |view, cx| {
+                    if view.preview_path.as_deref() != Some(expected_path.as_str()) {
+                        return;
+                    }
+                    view.preview_image = match result {
+                        Some(bytes) => PreviewImageState::Ready(Arc::new(GpuiImage::from_bytes(
+                            ImageFormat::Png,
+                            bytes,
+                        ))),
+                        None => PreviewImageState::Failed,
+                    };
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else if let Some(pdf_path) = pdf_path {
+            self.spawn_pdf_page_render(pdf_path, 0, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn request_pdf_page(&mut self, page: u32, cx: &mut Context<Self>) {
+        let Some(PreviewContent::Pdf { path }) = self.preview_content.clone() else {
+            return;
+        };
+        if self.pdf_page_count > 0 {
+            let page = page.min(self.pdf_page_count - 1);
+            self.spawn_pdf_page_render(path, page, cx);
+        }
+    }
+
+    pub(crate) fn spawn_pdf_page_render(
+        &mut self,
+        pdf_path: String,
+        page: u32,
+        cx: &mut Context<Self>,
+    ) {
+        let expected_path = self.preview_path.clone().unwrap_or_default();
+        self.pdf_page = page;
+        self.preview_image = PreviewImageState::Loading;
+        let task = cx
+            .background_executor()
+            .spawn(async move { pdf::render_page_png(std::path::Path::new(&pdf_path), page, 900) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if view.preview_path.as_deref() != Some(expected_path.as_str()) {
+                    return;
+                }
+                match result {
+                    Ok((bytes, page_count)) => {
+                        view.pdf_page_count = page_count;
+                        view.preview_image = PreviewImageState::Ready(Arc::new(
+                            GpuiImage::from_bytes(ImageFormat::Png, bytes),
+                        ));
+                    }
+                    Err(error) => {
+                        view.preview_content =
+                            Some(PreviewContent::Error(format!("PDF: {}", error)));
+                        view.preview_image = PreviewImageState::None;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_preview_for_selection(&mut self, cx: &mut Context<Self>) {
+        if !self.preview_visible {
+            return;
+        }
+        let paths = self.get_selected_paths();
+        if paths.len() == 1 {
+            let path = paths[0].to_string_lossy().to_string();
+            if self.preview_path.as_deref() != Some(path.as_str()) {
+                self.show_preview_for(&path, cx);
+            }
+        } else {
+            self.preview_content = None;
+            self.preview_image = PreviewImageState::None;
+            self.preview_path = None;
+            self.pdf_page = 0;
+            self.pdf_page_count = 0;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn close_preview(&mut self, cx: &mut Context<Self>) {
+        self.preview_visible = false;
+        self.preview_content = None;
+        self.preview_image = PreviewImageState::None;
+        self.preview_path = None;
+        self.pdf_page = 0;
+        self.pdf_page_count = 0;
+        cx.notify();
+    }
+
+    // ─── Tabs ─────────────────────────────────────────────────
+}

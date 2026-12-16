@@ -1,0 +1,45 @@
+[package]
+name = "rustexplorer"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "rustexplorer"
+path = "src/main.rs"
+
+[dependencies]
+rustexplorer-core.workspace = true
+rustexplorer-common.workspace = true
+
+gpui.workspace = true
+
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+zip.workspace = true
+open.workspace = true
+futures.workspace = true
+
+[build-dependencies]
+embed-resource = "3.0"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.61", features = [
+    "Data_Pdf",
+    "Foundation",
+    "Graphics_Imaging",
+    "Storage",
+    "Storage_Streams",
+    "Win32_System_WinRT",
+] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

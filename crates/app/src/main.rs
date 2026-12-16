@@ -1,0 +1,23 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+mod app;
+mod archive;
+mod icons;
+mod pdf;
+mod theme;
+mod thumbs;
+
+use gpui::{App, Application};
+
+fn main() {
+    tracing_subscriber::fmt::init();
+    // Optional start path (folder or .zip; other files open their parent folder).
+    // Used e.g. when registered as the Windows folder handler: rustexplorer.exe "%1".
+    let start_path = std::env::args_os().nth(1).map(std::path::PathBuf::from);
+    Application::new().run(move |cx: &mut App| {
+        if let Err(e) = app::open_explorer_window(cx, start_path) {
+            eprintln!("Error: {:?}", e);
+            cx.quit();
+        }
+    });
+}

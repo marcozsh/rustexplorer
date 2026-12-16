@@ -1,0 +1,201 @@
+use super::*;
+
+mod file_list;
+mod overlays;
+mod preview;
+mod sidebar;
+mod top_bar;
+mod widgets;
+
+impl Render for FinderView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.saved_left_scroll = self.left_scroll.0.borrow().base_handle.offset();
+        self.saved_left_grid_scroll = self.left_grid_scroll.0.borrow().base_handle.offset();
+        self.saved_right_scroll = self.right_scroll.0.borrow().base_handle.offset();
+
+        let theme = self.theme;
+        let total = self.cached_results.len();
+        let selected = self.current_selected().len();
+        let count_text = if self.search_input.is_empty() {
+            format!("{} items", total)
+        } else {
+            format!("{} results", total)
+        };
+        let view_mode = self.view_mode;
+        let is_grid = matches!(view_mode, ViewMode::Grid);
+        let dual_pane = self.dual_pane;
+        let has_clipboard = !matches!(self.operation_mode, OperationMode::None);
+        let preview_visible = self.preview_visible;
+        let preview_width = self.preview_width;
+
+        let right_breadcrumb_parts: Vec<(String, PathBuf)> = {
+            let mut parts = Vec::new();
+            let mut acc = PathBuf::new();
+            for c in self.right_path.components() {
+                acc.push(c);
+                parts.push((c.as_os_str().to_string_lossy().to_string(), acc.clone()));
+            }
+            parts
+        };
+
+        // Approximate pane width to compute how many grid cards fit per row.
+        let viewport_width = window.viewport_size().width / px(1.);
+        let main_width = viewport_width
+            - 180.0
+            - if preview_visible {
+                preview_width + PREVIEW_RESIZE_HANDLE_WIDTH
+            } else {
+                0.0
+            };
+        let pane_width = if dual_pane {
+            (main_width - 1.0) / 2.0
+        } else {
+            main_width
+        };
+        let (grid_card_width, _) = self.grid_card_size();
+        let grid_columns = (((pane_width - 8.0) / (grid_card_width + 8.0)).floor() as usize).max(1);
+
+        // Build each section before assembling the tree (each helper borrows `self` in turn).
+        let top_bar = self.render_top_bar(window, cx);
+        let sidebar = self.render_sidebar(cx);
+        let left_list = self.build_left_list(is_grid, grid_columns, cx);
+        let right_list = self.build_right_list(cx);
+        let preview_elements = self.render_preview_panel(cx);
+        let overlays = self.render_overlays(window, cx);
+
+        div()
+            .size_full()
+            .bg(theme.bg_primary)
+            .flex()
+            .flex_col()
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(Self::on_key_down))
+            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+            .on_mouse_move(cx.listener(Self::on_mouse_move))
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, window, cx| {
+                window.focus(&this.focus_handle);
+                this.pointer_on_item = false;
+                this.pointer_folder = None;
+                if this.search_focused {
+                    this.search_focused = false;
+                    this.search_cursor_visible = true;
+                    cx.notify();
+                }
+            }))
+            .on_mouse_down(gpui::MouseButton::Right, cx.listener(Self::on_right_click))
+            // ─── Top bar (tabs + navigation/address/search + command bar) ───
+            .child(top_bar)
+            // ─── Main content ─────────────────────────────
+            .child(
+                div().flex_1().min_h(px(0.)).min_w(px(0.)).flex()
+                    .child(sidebar)
+                    // Left pane
+                    .child(
+                        div().flex_1().min_w(px(0.)).min_h(px(0.)).flex().flex_col()
+                            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, window, cx| {
+                                window.focus(&this.focus_handle);
+                                if this.active_pane != ActivePane::Left {
+                                    this.active_pane = ActivePane::Left;
+                                    cx.notify();
+                                }
+                            }))
+                            .when(!is_grid, |this| this.child(
+                                div().flex_shrink_0().h(px(24.)).bg(theme.bg_secondary).border_b_1().border_color(theme.border)
+                                    .flex().items_center().px_4()
+                                    .child(div().w(px(300.)).text_color(theme.text_secondary).text_xs().child("Name"))
+                                    .child(div().w(px(100.)).text_color(theme.text_secondary).text_xs().child("Size"))
+                                    .child(div().w(px(150.)).text_color(theme.text_secondary).text_xs().child("Modified"))
+                                    .child(div().flex_1().text_color(theme.text_secondary).text_xs().child("Type"))
+                            ))
+                            .child(
+                                div().flex_1().min_h(px(0.)).flex().flex_col()
+                                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event, _, _| {
+                                        this.start_marquee(event, ActivePane::Left);
+                                    }))
+                                    .on_mouse_down(gpui::MouseButton::Right, cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                                        this.open_empty_context_menu_at(event, ActivePane::Left, cx);
+                                        cx.stop_propagation();
+                                    }))
+                                    .child(left_list)
+                            )
+                    )
+                    // Right pane
+                    .when(dual_pane, |this| {
+                        this.child(div().w(px(1.)).flex_shrink_0().bg(theme.border))
+                            .child(
+                                div().flex_1().min_w(px(0.)).min_h(px(0.)).flex().flex_col()
+                                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, window, cx| {
+                                        window.focus(&this.focus_handle);
+                                        if this.active_pane != ActivePane::Right {
+                                            this.active_pane = ActivePane::Right;
+                                            cx.notify();
+                                        }
+                                    }))
+                                    // Right pane navigation bar
+                                    .child(div().flex_shrink_0().h(px(28.)).bg(theme.bg_primary).border_b_1().border_color(theme.border)
+                                        .flex().items_center().px_2().gap_1()
+                                        .child(div().text_color(theme.text_secondary).text_xs().id("right-nav-back")
+                                            .hover(|s| s.text_color(theme.accent)).cursor_pointer().child("◀")
+                                            .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| { this.right_go_back(cx); })))
+                                        .child(div().text_color(theme.text_secondary).text_xs().id("right-nav-forward")
+                                            .hover(|s| s.text_color(theme.accent)).cursor_pointer().child("▶")
+                                            .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| { this.right_go_forward(cx); })))
+                                        .child(div().text_color(theme.text_secondary).text_xs().id("right-nav-up")
+                                            .hover(|s| s.text_color(theme.accent)).cursor_pointer().child("⬆")
+                                            .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| { this.right_go_up(cx); })))
+                                        .child(div().w(px(4.)))
+                                        .children(right_breadcrumb_parts.iter().enumerate().map(|(i, (name, path))| {
+                                            let is_last = i == right_breadcrumb_parts.len() - 1;
+                                            let name_clone = name.clone();
+                                            let path_clone = path.clone();
+                                            div().flex().items_center().gap_1()
+                                                .child(div().text_sm().text_color(if is_last { theme.text_primary } else { theme.text_secondary })
+                                                    .id(gpui::ElementId::Name(format!("right_breadcrumb_{}", i).into()))
+                                                    .hover(|s| s.text_color(theme.accent)).cursor_pointer().child(name_clone)
+                                                    .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                                                        this.right_navigate_to(path_clone.clone(), cx);
+                                                    })))
+                                                .when(!is_last, |this| this.child(div().text_color(theme.text_secondary).text_xs().child("›")))
+                                        })))
+                                    .child(div().flex_shrink_0().h(px(24.)).bg(theme.bg_secondary).border_b_1().border_color(theme.border)
+                                        .flex().items_center().px_4()
+                                        .child(div().flex_1().min_w(px(0.)).text_color(theme.text_secondary).text_xs().child("Name"))
+                                        .child(div().w(px(76.)).text_color(theme.text_secondary).text_xs().child("Size"))
+                                        .child(div().w(px(100.)).text_color(theme.text_secondary).text_xs().child("Modified"))
+                                        .child(div().w(px(64.)).text_color(theme.text_secondary).text_xs().child("Type")))
+                                    .child(
+                                        div().flex_1().min_h(px(0.)).flex().flex_col()
+                                            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event, _, _| {
+                                                this.start_marquee(event, ActivePane::Right);
+                                            }))
+                                            .on_mouse_down(gpui::MouseButton::Right, cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                                                this.open_empty_context_menu_at(event, ActivePane::Right, cx);
+                                                cx.stop_propagation();
+                                            }))
+                                            .child(right_list)
+                                    )
+                            )
+                    })
+                    // Preview panel
+                    .children(preview_elements)
+            )
+            // ─── Status bar ───────────────────────────────
+            .child(
+                div().h(px(24.)).bg(theme.bg_secondary).border_t_1().border_color(theme.border)
+                    .flex().items_center().px_4().justify_between()
+                    .child(div().flex().items_center().gap_3().min_w(px(0.))
+                        .child(div().text_color(theme.text_primary).text_xs().flex_shrink_0().child(count_text))
+                        .child(div().text_color(theme.text_secondary).text_xs().truncate().child(self.status_text.clone())))
+                    .child(div().flex().items_center().gap_4()
+                        .child(div().text_color(theme.text_secondary).text_xs()
+                            .child(if selected > 0 { format!("{} selected", selected) } else { String::new() }))
+                        .child(div().text_color(if has_clipboard { theme.accent } else { theme.text_secondary }).text_xs()
+                            .child(if has_clipboard { "📋" } else { "" }))
+                        .child(div().text_color(if self.search_input.is_empty() { theme.text_secondary } else { theme.accent }).text_xs()
+                            .child(if self.search_input.is_empty() { "Ready" } else { "Searching..." })))
+            )
+            // ─── Floating overlays (drag feedback, menus, dialogs) ───
+            .children(overlays)
+    }
+}

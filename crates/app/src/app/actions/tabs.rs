@@ -1,0 +1,89 @@
+use super::super::*;
+
+impl FinderView {
+    pub(crate) fn new_tab(&mut self, cx: &mut Context<Self>) {
+        let location = self.current_location();
+        self.open_location_in_new_tab(location, cx);
+    }
+
+    pub(crate) fn open_location_in_new_tab(&mut self, location: Location, cx: &mut Context<Self>) {
+        if let Location::Fs(path) = &location {
+            let valid = path.is_dir() || (path.is_file() && archive::is_zip_path(path));
+            if !valid {
+                return;
+            }
+        }
+        self.tabs.push(Tab::new_location(location));
+        self.active_tab = self.tabs.len() - 1;
+        self.reset_search();
+        self.update_directory_listing();
+        cx.notify();
+    }
+
+    pub(crate) fn open_in_new_tab(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if path.is_dir() {
+            self.open_location_in_new_tab(Location::Fs(path), cx);
+        } else if path.is_file() && archive::is_zip_path(&path) {
+            self.open_location_in_new_tab(
+                Location::Zip {
+                    archive: path,
+                    inner_dir: String::new(),
+                },
+                cx,
+            );
+        }
+    }
+
+    pub(crate) fn open_parent_in_new_tab(&mut self, cx: &mut Context<Self>) {
+        match self.current_location() {
+            Location::Fs(path) => {
+                if let Some(parent) = path.parent().map(|p| p.to_path_buf()) {
+                    self.open_location_in_new_tab(Location::Fs(parent), cx);
+                }
+            }
+            Location::Zip { archive, inner_dir } => {
+                if inner_dir.is_empty() {
+                    if let Some(parent) = archive.parent().map(|p| p.to_path_buf()) {
+                        self.open_location_in_new_tab(Location::Fs(parent), cx);
+                    }
+                } else {
+                    let parent_inner = inner_dir
+                        .rfind('/')
+                        .map(|index| inner_dir[..index].to_string())
+                        .unwrap_or_default();
+                    self.open_location_in_new_tab(
+                        Location::Zip {
+                            archive,
+                            inner_dir: parent_inner,
+                        },
+                        cx,
+                    );
+                }
+            }
+        }
+    }
+
+    pub(crate) fn close_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if self.tabs.len() <= 1 {
+            return;
+        }
+        self.tabs.remove(idx);
+        if self.active_tab >= self.tabs.len() {
+            self.active_tab = self.tabs.len() - 1;
+        }
+        self.reset_search();
+        self.update_directory_listing();
+        cx.notify();
+    }
+
+    pub(crate) fn switch_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if idx < self.tabs.len() {
+            self.active_tab = idx;
+            self.reset_search();
+            self.update_directory_listing();
+            cx.notify();
+        }
+    }
+
+    // ─── Context actions ──────────────────────────────────────
+}

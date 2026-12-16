@@ -1,0 +1,457 @@
+use super::*;
+pub(crate) enum ThumbState {
+    Loading,
+    Ready(Arc<GpuiImage>),
+    Failed,
+}
+
+pub(crate) enum PreviewImageState {
+    None,
+    Loading,
+    Ready(Arc<GpuiImage>),
+    Failed,
+}
+
+// ─── View modes ───────────────────────────────────────────────
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum ViewMode {
+    Details,
+    Grid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SortMode {
+    Name,
+    Type,
+    Modified,
+    Size,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum ActivePane {
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct MarqueeState {
+    pub(crate) start: gpui::Point<gpui::Pixels>,
+    pub(crate) current: gpui::Point<gpui::Pixels>,
+    pub(crate) pane: ActivePane,
+    pub(crate) started_on_item: bool,
+    pub(crate) dragging: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct FolderDragState {
+    pub(crate) path: String,
+    pub(crate) name: String,
+    pub(crate) from_index: Option<usize>,
+    pub(crate) start: gpui::Point<gpui::Pixels>,
+    pub(crate) current: gpui::Point<gpui::Pixels>,
+    pub(crate) dragging: bool,
+}
+
+/// Manual drag of the frameless window by its title bar (tab strip).
+#[derive(Clone, Copy)]
+pub(crate) struct WindowDragState {
+    pub(crate) start_cursor: (f32, f32),
+    pub(crate) start_window: (i32, i32),
+    pub(crate) anchored: bool,
+    pub(crate) restoring: bool,
+    pub(crate) moved: bool,
+    pub(crate) grab_ratio_x: f32,
+    pub(crate) grab_offset_y: f32,
+}
+
+// ─── Tab ──────────────────────────────────────────────────────
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Location {
+    Fs(PathBuf),
+    Zip { archive: PathBuf, inner_dir: String },
+}
+
+impl Location {
+    pub(crate) fn display_title(&self) -> String {
+        match self {
+            Location::Fs(path) => path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| path.to_string_lossy().to_string()),
+            Location::Zip { archive, inner_dir } => {
+                if inner_dir.is_empty() {
+                    archive
+                        .file_name()
+                        .map(|name| name.to_string_lossy().to_string())
+                        .unwrap_or_else(|| archive.to_string_lossy().to_string())
+                } else {
+                    inner_dir
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or(inner_dir)
+                        .to_string()
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) enum CrumbTarget {
+    Fs(PathBuf),
+    ZipRoot(PathBuf),
+    ZipDir(PathBuf, String),
+}
+
+pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<(String, CrumbTarget)> {
+    let mut parts = Vec::new();
+    match location {
+        Location::Fs(path) => {
+            let mut acc = PathBuf::new();
+            let mut prev_was_prefix = false;
+            for component in path.components() {
+                let is_root_after_prefix =
+                    prev_was_prefix && matches!(component, std::path::Component::RootDir);
+                prev_was_prefix = matches!(component, std::path::Component::Prefix(_));
+                acc.push(component);
+                if is_root_after_prefix {
+                    // e.g. "C:\": keep the drive crumb as the single root entry.
+                    continue;
+                }
+                parts.push((
+                    component.as_os_str().to_string_lossy().to_string(),
+                    CrumbTarget::Fs(acc.clone()),
+                ));
+            }
+        }
+        Location::Zip { archive, inner_dir } => {
+            if let Some(parent) = archive.parent() {
+                let mut acc = PathBuf::new();
+                for component in parent.components() {
+                    acc.push(component);
+                    parts.push((
+                        component.as_os_str().to_string_lossy().to_string(),
+                        CrumbTarget::Fs(acc.clone()),
+                    ));
+                }
+            }
+            let archive_name = archive
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| archive.to_string_lossy().to_string());
+            parts.push((archive_name, CrumbTarget::ZipRoot(archive.clone())));
+            let mut acc_inner = String::new();
+            for part in inner_dir.split('/').filter(|part| !part.is_empty()) {
+                if !acc_inner.is_empty() {
+                    acc_inner.push('/');
+                }
+                acc_inner.push_str(part);
+                parts.push((
+                    part.to_string(),
+                    CrumbTarget::ZipDir(archive.clone(), acc_inner.clone()),
+                ));
+            }
+        }
+    }
+    parts
+}
+
+pub(crate) struct Tab {
+    pub(crate) title: SharedString,
+    pub(crate) location: Location,
+    pub(crate) history: Vec<Location>,
+    pub(crate) history_index: usize,
+    pub(crate) selected_files: HashSet<String>,
+}
+
+impl Tab {
+    pub(crate) fn new(path: PathBuf) -> Self {
+        Self::new_location(Location::Fs(path))
+    }
+
+    pub(crate) fn new_location(location: Location) -> Self {
+        let title = SharedString::from(location.display_title());
+        Self {
+            title,
+            location: location.clone(),
+            history: vec![location],
+            history_index: 0,
+            selected_files: HashSet::new(),
+        }
+    }
+
+    pub(crate) fn navigate_to_location(&mut self, new_location: Location) {
+        if new_location == self.location {
+            return;
+        }
+        if self.history_index + 1 < self.history.len() {
+            self.history.truncate(self.history_index + 1);
+        }
+        self.history.push(new_location.clone());
+        self.history_index = self.history.len() - 1;
+        self.location = new_location;
+        self.selected_files.clear();
+        self.update_title();
+    }
+
+    pub(crate) fn go_back(&mut self) -> bool {
+        if self.history_index > 0 {
+            self.history_index -= 1;
+            self.location = self.history[self.history_index].clone();
+            self.selected_files.clear();
+            self.update_title();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn go_forward(&mut self) -> bool {
+        if self.history_index + 1 < self.history.len() {
+            self.history_index += 1;
+            self.location = self.history[self.history_index].clone();
+            self.selected_files.clear();
+            self.update_title();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn go_up(&mut self) -> bool {
+        match self.location.clone() {
+            Location::Fs(path) => {
+                if let Some(parent) = path.parent().map(|p| p.to_path_buf()) {
+                    self.navigate_to_location(Location::Fs(parent));
+                    true
+                } else {
+                    false
+                }
+            }
+            Location::Zip { archive, inner_dir } => {
+                if inner_dir.is_empty() {
+                    if let Some(parent) = archive.parent().map(|p| p.to_path_buf()) {
+                        self.navigate_to_location(Location::Fs(parent));
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    let parent_inner = inner_dir
+                        .rfind('/')
+                        .map(|index| inner_dir[..index].to_string())
+                        .unwrap_or_default();
+                    self.navigate_to_location(Location::Zip {
+                        archive,
+                        inner_dir: parent_inner,
+                    });
+                    true
+                }
+            }
+        }
+    }
+
+    pub(crate) fn update_title(&mut self) {
+        self.title = SharedString::from(self.location.display_title());
+    }
+}
+
+// ─── Favorite ─────────────────────────────────────────────────
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Favorite {
+    pub(crate) name: String,
+    pub(crate) path: PathBuf,
+    pub(crate) icon: String,
+    #[serde(default)]
+    pub(crate) pinned: bool,
+}
+
+// ─── Context Menu ─────────────────────────────────────────────
+
+#[derive(Clone)]
+pub(crate) enum ContextMenuAction {
+    Open,
+    OpenInNewTab,
+    OpenWith,
+    ExtractHere,
+    OpenTerminal(TerminalKind),
+    PinToSidebar,
+    UnpinFromSidebar,
+    Copy,
+    Cut,
+    Paste,
+    Delete,
+    Rename,
+    NewFolder,
+    NewFile,
+    Properties,
+    CopyPath,
+    TagRed,
+    TagOrange,
+    TagYellow,
+    TagGreen,
+    TagBlue,
+    TagPurple,
+    TagRemove,
+    BulkRename,
+    SearchContent,
+}
+
+/// Actions triggered from the Explorer-style top command bar.
+#[derive(Clone, Copy)]
+pub(crate) enum ToolbarAction {
+    Back,
+    Forward,
+    Up,
+    Refresh,
+    NewFolder,
+    NewFile,
+    Cut,
+    Copy,
+    Paste,
+    Rename,
+    Delete,
+    ToggleSortMenu,
+    SetSortName,
+    SetSortType,
+    SetSortModified,
+    SetSortSize,
+    SetSortAscending,
+    SetSortDescending,
+    ViewDetails,
+    ViewGrid,
+    SelectAll,
+    TogglePreview,
+    ToggleDualPane,
+    Undo,
+    Redo,
+    ToggleNewMenu,
+    ToggleViewMenu,
+}
+
+pub(crate) struct ContextMenuState {
+    pub(crate) visible: bool,
+    pub(crate) x: gpui::Pixels,
+    pub(crate) y: gpui::Pixels,
+    pub(crate) target_path: Option<String>,
+    pub(crate) target_is_dir: bool,
+}
+
+impl Default for ContextMenuState {
+    fn default() -> Self {
+        Self {
+            visible: false,
+            x: gpui::px(0.0),
+            y: gpui::px(0.0),
+            target_path: None,
+            target_is_dir: false,
+        }
+    }
+}
+
+/// Actions of the sidebar (favorites) context menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SidebarMenuAction {
+    OpenInNewTab,
+    OpenInNewWindow,
+    CopyPath,
+    Unpin,
+    Properties,
+}
+
+pub(crate) struct SidebarMenuState {
+    pub(crate) visible: bool,
+    pub(crate) x: gpui::Pixels,
+    pub(crate) y: gpui::Pixels,
+    pub(crate) favorite_index: usize,
+}
+
+impl Default for SidebarMenuState {
+    fn default() -> Self {
+        Self {
+            visible: false,
+            x: gpui::px(0.0),
+            y: gpui::px(0.0),
+            favorite_index: 0,
+        }
+    }
+}
+
+// ─── Operation State ──────────────────────────────────────────
+
+pub(crate) enum OperationMode {
+    None,
+    Copy(Vec<PathBuf>),
+    Cut(Vec<PathBuf>),
+}
+
+// ─── Rename / Create / Bulk Rename ───────────────────────────
+
+pub(crate) struct RenameState {
+    pub(crate) active: bool,
+    pub(crate) target_path: String,
+    pub(crate) new_name: String,
+    pub(crate) cursor: usize,
+}
+impl Default for RenameState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            target_path: String::new(),
+            new_name: String::new(),
+            cursor: 0,
+        }
+    }
+}
+
+pub(crate) struct CreateInput {
+    pub(crate) is_dir: bool,
+    pub(crate) name: String,
+    pub(crate) cursor: usize,
+}
+
+pub(crate) struct BulkRenameState {
+    pub(crate) active: bool,
+    pub(crate) pattern: String,
+    pub(crate) replacement: String,
+    pub(crate) cursor: usize,
+}
+impl Default for BulkRenameState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            pattern: String::new(),
+            replacement: String::new(),
+            cursor: 0,
+        }
+    }
+}
+
+// ─── Content Search ───────────────────────────────────────────
+
+pub(crate) struct ContentSearchState {
+    pub(crate) active: bool,
+    pub(crate) query: String,
+    pub(crate) results: Vec<String>,
+    pub(crate) cursor: usize,
+}
+impl Default for ContentSearchState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            query: String::new(),
+            results: Vec::new(),
+            cursor: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum DialogKind {
+    Rename,
+    Create,
+    BulkRename,
+}

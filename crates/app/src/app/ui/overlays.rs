@@ -1,0 +1,963 @@
+use super::super::*;
+use super::widgets::*;
+
+impl FinderView {
+    /// Drag feedback overlays: marquee rectangle, folder drag ghost and sidebar insertion line.
+    pub(crate) fn render_drag_overlays(&mut self, window: &Window) -> Vec<gpui::AnyElement> {
+        let theme = &self.theme;
+        let mut out: Vec<gpui::AnyElement> = Vec::new();
+
+        if self
+            .marquee
+            .as_ref()
+            .is_some_and(|marquee| marquee.dragging)
+        {
+            if let Some(marquee) = self.marquee {
+                let x1 = marquee.start.x / px(1.);
+                let y1 = marquee.start.y / px(1.);
+                let x2 = marquee.current.x / px(1.);
+                let y2 = marquee.current.y / px(1.);
+                let left = x1.min(x2);
+                let top = y1.min(y2);
+                let width = (x1 - x2).abs();
+                let height = (y1 - y2).abs();
+                out.push(
+                    div()
+                        .absolute()
+                        .left(px(left))
+                        .top(px(top))
+                        .w(px(width))
+                        .h(px(height))
+                        .border_1()
+                        .border_color(theme.accent)
+                        .bg(gpui::rgba(0xE6394626))
+                        .rounded(px(2.))
+                        .into_any_element(),
+                );
+            }
+        }
+
+        let folder_drag_overlay =
+            self.folder_drag
+                .as_ref()
+                .filter(|drag| drag.dragging)
+                .map(|drag| {
+                    (
+                        drag.current.x / px(1.) + 12.0,
+                        drag.current.y / px(1.) + 10.0,
+                        format!("\u{1F4CC} {}", drag.name),
+                    )
+                });
+        if let Some((x, y, label)) = folder_drag_overlay {
+            out.push(
+                div()
+                    .absolute()
+                    .left(px(x))
+                    .top(px(y))
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .bg(theme.bg_overlay)
+                    .border_1()
+                    .border_color(theme.accent)
+                    .text_color(theme.text_primary)
+                    .text_xs()
+                    .child(label)
+                    .into_any_element(),
+            );
+        }
+
+        let sidebar_drop_line = self
+            .folder_drag
+            .as_ref()
+            .filter(|drag| drag.dragging)
+            .and_then(|drag| {
+                let x = drag.current.x / px(1.);
+                let y = drag.current.y / px(1.);
+                let vh = window.viewport_size().height / px(1.);
+                let content_top = TOP_CONTENT_OFFSET;
+                let content_bottom = vh - 24.0;
+                if x >= 0.0 && x <= 180.0 && y >= content_top && y <= content_bottom {
+                    let favorites_top = content_top + SIDEBAR_FAVORITES_TOP_OFFSET;
+                    let index = favorite_drop_index(&self.favorites, y, favorites_top);
+                    Some(favorite_drop_y(&self.favorites, index, favorites_top))
+                } else {
+                    None
+                }
+            });
+        if let Some(line_y) = sidebar_drop_line {
+            out.push(
+                div()
+                    .absolute()
+                    .left(px(4.))
+                    .top(px(line_y))
+                    .w(px(172.))
+                    .h(px(2.))
+                    .bg(theme.accent)
+                    .rounded(px(1.))
+                    .into_any_element(),
+            );
+        }
+
+        out
+    }
+
+    /// Dropdown menus for the New / View command-bar buttons.
+    /// Small dropdown for the Sort button: sort criterion + direction.
+    pub(crate) fn render_sort_menu(&mut self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let theme = &self.theme;
+        let sort_mode = self.sort_mode;
+        let sort_descending = self.sort_descending;
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .id("toolbar-menu-overlay")
+                .occlude()
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.sort_menu_visible = false;
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(|this, _, _, cx| {
+                        this.sort_menu_visible = false;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(TOP_CONTENT_OFFSET - 2.0))
+                        .left(px(282.))
+                        .id("toolbar-menu-panel")
+                        .w(px(200.))
+                        .bg(gpui::rgb(0x2b2b2b))
+                        .border_1()
+                        .border_color(x_border_color())
+                        .rounded(px(8.))
+                        .shadow_lg()
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .flex()
+                        .flex_col()
+                        .py(px(6.))
+                        .child(
+                            div()
+                                .px(px(14.))
+                                .pt(px(2.))
+                                .pb(px(4.))
+                                .font_family(X_UI_FONT)
+                                .text_size(px(11.))
+                                .text_color(x_text_dim())
+                                .child("Sort by"),
+                        )
+                        .child(x_option_menu_item(
+                            "sort-name",
+                            "Name",
+                            sort_mode == SortMode::Name,
+                            ToolbarAction::SetSortName,
+                            theme,
+                            cx,
+                        ))
+                        .child(x_option_menu_item(
+                            "sort-type",
+                            "Type",
+                            sort_mode == SortMode::Type,
+                            ToolbarAction::SetSortType,
+                            theme,
+                            cx,
+                        ))
+                        .child(x_option_menu_item(
+                            "sort-modified",
+                            "Modified date",
+                            sort_mode == SortMode::Modified,
+                            ToolbarAction::SetSortModified,
+                            theme,
+                            cx,
+                        ))
+                        .child(x_option_menu_item(
+                            "sort-size",
+                            "Size",
+                            sort_mode == SortMode::Size,
+                            ToolbarAction::SetSortSize,
+                            theme,
+                            cx,
+                        ))
+                        .child(ctx_sep(theme))
+                        .child(x_option_menu_item(
+                            "sort-ascending",
+                            "Ascending",
+                            !sort_descending,
+                            ToolbarAction::SetSortAscending,
+                            theme,
+                            cx,
+                        ))
+                        .child(x_option_menu_item(
+                            "sort-descending",
+                            "Descending",
+                            sort_descending,
+                            ToolbarAction::SetSortDescending,
+                            theme,
+                            cx,
+                        )),
+                )
+                .into_any_element(),
+        )
+    }
+
+    pub(crate) fn render_toolbar_menus(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        if self.sort_menu_visible {
+            return self.render_sort_menu(cx);
+        }
+        let new_menu_visible = self.new_menu_visible;
+        let view_menu_visible = self.view_menu_visible;
+        if !(new_menu_visible || view_menu_visible) {
+            return None;
+        }
+        let (panel_x, panel_w, title, items): (
+            f32,
+            f32,
+            &'static str,
+            Vec<(&'static str, &'static str, ToolbarAction)>,
+        ) = if new_menu_visible {
+            (
+                8.0,
+                190.0,
+                "New",
+                vec![
+                    ("\u{E8F4}", "Folder", ToolbarAction::NewFolder),
+                    ("\u{E7C3}", "File", ToolbarAction::NewFile),
+                ],
+            )
+        } else {
+            (
+                370.0,
+                180.0,
+                "View",
+                vec![
+                    ("\u{E8FD}", "Details", ToolbarAction::ViewDetails),
+                    ("\u{E80A}", "Large icons", ToolbarAction::ViewGrid),
+                ],
+            )
+        };
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .id("toolbar-menu-overlay")
+                .occlude()
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.new_menu_visible = false;
+                        this.view_menu_visible = false;
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(|this, _, _, cx| {
+                        this.new_menu_visible = false;
+                        this.view_menu_visible = false;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(TOP_CONTENT_OFFSET - 2.0))
+                        .left(px(panel_x))
+                        .id("toolbar-menu-panel")
+                        .w(px(panel_w))
+                        .bg(gpui::rgb(0x2b2b2b))
+                        .border_1()
+                        .border_color(x_border_color())
+                        .rounded(px(8.))
+                        .shadow_lg()
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .flex()
+                        .flex_col()
+                        .py(px(6.))
+                        .child(
+                            div()
+                                .px(px(14.))
+                                .pt(px(2.))
+                                .pb(px(4.))
+                                .font_family(X_UI_FONT)
+                                .text_size(px(11.))
+                                .text_color(x_text_dim())
+                                .child(title),
+                        )
+                        .children(
+                            items.into_iter().map(|(glyph, label, action)| {
+                                x_menu_item(glyph, label, action, cx)
+                            }),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// Right-click context menu overlay.
+    pub(crate) fn render_context_menu(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        if !self.context_menu.visible {
+            return None;
+        }
+        let theme = &self.theme;
+        let context_x = self.context_menu.x;
+        let context_y = self.context_menu.y;
+        let context_in_zip = self.in_zip().is_some();
+        let context_entry = self
+            .context_menu
+            .target_path
+            .as_ref()
+            .and_then(|path| self.cached_results.iter().find(|entry| entry.path == *path));
+        let ctx_has_target = context_entry.is_some();
+        let ctx_is_dir = context_entry.map(|entry| entry.is_dir()).unwrap_or(false);
+        let ctx_is_file = ctx_has_target && !ctx_is_dir;
+        let ctx_is_zip = !context_in_zip
+            && ctx_is_file
+            && self
+                .context_menu
+                .target_path
+                .as_deref()
+                .is_some_and(|path| archive::is_zip_path(std::path::Path::new(path)));
+        let ctx_is_other_archive = !context_in_zip
+            && ctx_is_file
+            && !ctx_is_zip
+            && self
+                .context_menu
+                .target_path
+                .as_deref()
+                .is_some_and(|path| archive::is_compressed_path(std::path::Path::new(path)));
+        let ctx_sel_count = self.current_selected().len();
+        let ctx_has_clipboard = !matches!(self.operation_mode, OperationMode::None);
+        let terminals = available_terminals();
+        let has_terminal = !terminals.is_empty() && self.terminal_directory().is_some();
+
+        let ctx_is_pinned = ctx_is_dir
+            && !context_in_zip
+            && self
+                .context_menu
+                .target_path
+                .as_deref()
+                .is_some_and(|path| {
+                    self.favorites
+                        .iter()
+                        .any(|fav| fav.pinned && fav.path == PathBuf::from(path))
+                });
+        let ctx_can_open = ctx_has_target;
+        let ctx_can_open_with = ctx_is_file && !context_in_zip;
+        let ctx_can_new_tab = ctx_is_dir || ctx_is_zip;
+        let ctx_can_pin = ctx_is_dir && !context_in_zip && !ctx_is_pinned;
+        let ctx_can_extract = ctx_is_zip || context_in_zip || ctx_is_other_archive;
+        let ctx_extract_label = if ctx_is_other_archive {
+            "📦 Extract with..."
+        } else {
+            "📦 Extract here"
+        };
+        let ctx_can_copy = ctx_sel_count > 0 && !context_in_zip;
+        let ctx_can_paste = ctx_has_clipboard && !context_in_zip;
+        let ctx_can_delete = ctx_sel_count > 0 && !context_in_zip;
+        let ctx_can_rename = ctx_has_target && !context_in_zip;
+        let ctx_can_create = !context_in_zip && (!ctx_has_target || ctx_is_dir);
+        let ctx_can_bulk = ctx_sel_count > 0 && !context_in_zip;
+        let ctx_can_search = !context_in_zip;
+        let ctx_can_tag = ctx_sel_count > 0 && !context_in_zip;
+        // En área vacía de una carpeta real también se ofrecen las propiedades de la carpeta actual.
+        let ctx_empty_folder_props =
+            !ctx_has_target && !context_in_zip && self.current_path().is_dir();
+        let ctx_can_info = ctx_has_target || ctx_empty_folder_props;
+
+        let any_primary = ctx_can_open
+            || ctx_can_open_with
+            || ctx_can_new_tab
+            || ctx_can_pin
+            || ctx_is_pinned
+            || ctx_can_extract;
+        let any_edit = ctx_can_copy || ctx_can_paste;
+        let any_modify = ctx_can_delete || ctx_can_rename;
+        let any_create = ctx_can_create;
+        let any_tools = ctx_can_bulk || ctx_can_search;
+        let any_tags = ctx_can_tag;
+        let any_info = ctx_can_info;
+        let any_after_primary = has_terminal
+            || any_edit
+            || any_modify
+            || any_create
+            || any_tools
+            || any_tags
+            || any_info;
+        let any_after_terminal =
+            any_edit || any_modify || any_create || any_tools || any_tags || any_info;
+        let any_after_edit = any_modify || any_create || any_tools || any_tags || any_info;
+        let any_after_modify = any_create || any_tools || any_tags || any_info;
+        let any_after_create = any_tools || any_tags || any_info;
+        let any_after_tools = any_tags || any_info;
+        let any_after_tags = any_info;
+
+        // Keep the context menu inside the window bounds.
+        let viewport_size = window.viewport_size();
+        let viewport_w = viewport_size.width / px(1.);
+        let viewport_h = viewport_size.height / px(1.);
+        let menu_x_f = (context_x / px(1.)).clamp(8.0, (viewport_w - 228.0).max(8.0));
+        let menu_y_f = (context_y / px(1.)).clamp(8.0, (viewport_h - 472.0).max(8.0));
+        let menu_x = px(menu_x_f);
+        let menu_y = px(menu_y_f);
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .id("context-menu-overlay")
+                .occlude()
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.context_menu.visible = false;
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(|this, _, _, cx| {
+                        this.context_menu.visible = false;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(menu_y)
+                        .left(menu_x)
+                        .id("context-menu-panel")
+                        .w(px(220.))
+                        .max_h(px(460.))
+                        .bg(theme.bg_overlay)
+                        .border_1()
+                        .border_color(theme.border_light)
+                        .rounded(px(8.))
+                        .shadow_lg()
+                        .overflow_y_scroll()
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .flex()
+                        .flex_col()
+                        .py_1()
+                        .when(any_primary, |this| {
+                            this.when(ctx_can_open, |this| {
+                                this.child(ctx_item("📂 Open", theme, cx, ContextMenuAction::Open))
+                            })
+                            .when(ctx_can_open_with, |this| {
+                                this.child(ctx_item(
+                                    "🧩 Open with...",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::OpenWith,
+                                ))
+                            })
+                            .when(ctx_can_new_tab, |this| {
+                                this.child(ctx_item(
+                                    "📑 Open in new tab",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::OpenInNewTab,
+                                ))
+                            })
+                            .when(ctx_can_pin, |this| {
+                                this.child(ctx_item(
+                                    "📌 Pin to sidebar",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::PinToSidebar,
+                                ))
+                            })
+                            .when(ctx_is_pinned, |this| {
+                                this.child(ctx_item(
+                                    "📌 Remove from sidebar",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::UnpinFromSidebar,
+                                ))
+                            })
+                            .when(ctx_can_extract, |this| {
+                                this.child(ctx_item(
+                                    ctx_extract_label,
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::ExtractHere,
+                                ))
+                            })
+                        })
+                        .when(any_primary && any_after_primary, |this| {
+                            this.child(ctx_sep(theme))
+                        })
+                        .when(has_terminal, |this| {
+                            this.child(ctx_section_header("Open terminal here", theme))
+                                .children(terminals.iter().map(|kind| {
+                                    ctx_item(
+                                        kind.display_name(),
+                                        theme,
+                                        cx,
+                                        ContextMenuAction::OpenTerminal(*kind),
+                                    )
+                                }))
+                        })
+                        .when(has_terminal && any_after_terminal, |this| {
+                            this.child(ctx_sep(theme))
+                        })
+                        .when(any_edit, |this| {
+                            this.when(ctx_can_copy, |this| {
+                                this.child(ctx_item("📋 Copy", theme, cx, ContextMenuAction::Copy))
+                                    .child(ctx_item("✂️ Cut", theme, cx, ContextMenuAction::Cut))
+                            })
+                            .when(ctx_can_paste, |this| {
+                                this.child(ctx_item(
+                                    "📌 Paste",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::Paste,
+                                ))
+                            })
+                        })
+                        .when(any_edit && any_after_edit, |this| {
+                            this.child(ctx_sep(theme))
+                        })
+                        .when(any_modify, |this| {
+                            this.when(ctx_can_delete, |this| {
+                                this.child(ctx_item_red(
+                                    "🗑 Delete",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::Delete,
+                                ))
+                            })
+                            .when(ctx_can_rename, |this| {
+                                this.child(ctx_item(
+                                    "✏️ Rename",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::Rename,
+                                ))
+                            })
+                        })
+                        .when(any_modify && any_after_modify, |this| {
+                            this.child(ctx_sep(theme))
+                        })
+                        .when(any_create, |this| {
+                            this.child(ctx_item(
+                                "📁 New folder",
+                                theme,
+                                cx,
+                                ContextMenuAction::NewFolder,
+                            ))
+                            .child(ctx_item(
+                                "📄 New file",
+                                theme,
+                                cx,
+                                ContextMenuAction::NewFile,
+                            ))
+                        })
+                        .when(any_create && any_after_create, |this| {
+                            this.child(ctx_sep(theme))
+                        })
+                        .when(any_tools, |this| {
+                            this.when(ctx_can_bulk, |this| {
+                                this.child(ctx_item(
+                                    "🔄 Bulk rename",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::BulkRename,
+                                ))
+                            })
+                            .when(ctx_can_search, |this| {
+                                this.child(ctx_item(
+                                    "🔎 Search content",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::SearchContent,
+                                ))
+                            })
+                        })
+                        .when(any_tools && any_after_tools, |this| {
+                            this.child(ctx_sep(theme))
+                        })
+                        .when(any_tags, |this| {
+                            this.child(ctx_section_header("Color Tags", theme))
+                                .child(ctx_item("● Red", theme, cx, ContextMenuAction::TagRed))
+                                .child(ctx_item(
+                                    "● Orange",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::TagOrange,
+                                ))
+                                .child(ctx_item(
+                                    "● Yellow",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::TagYellow,
+                                ))
+                                .child(ctx_item("● Green", theme, cx, ContextMenuAction::TagGreen))
+                                .child(ctx_item("● Blue", theme, cx, ContextMenuAction::TagBlue))
+                                .child(ctx_item(
+                                    "● Purple",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::TagPurple,
+                                ))
+                                .child(ctx_item(
+                                    "○ Remove tag",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::TagRemove,
+                                ))
+                        })
+                        .when(any_tags && any_after_tags, |this| {
+                            this.child(ctx_sep(theme))
+                        })
+                        .when(any_info, |this| {
+                            this.when(ctx_has_target, |this| {
+                                this.child(ctx_item(
+                                    "📎 Copy path",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::CopyPath,
+                                ))
+                            })
+                            .child(ctx_item(
+                                "ℹ️ Properties",
+                                theme,
+                                cx,
+                                ContextMenuAction::Properties,
+                            ))
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// Context menu for a sidebar favorite (right-click on the left sidebar).
+    pub(crate) fn render_sidebar_menu(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        if !self.sidebar_menu.visible {
+            return None;
+        }
+        let theme = &self.theme;
+        let index = self.sidebar_menu.favorite_index;
+        if index >= self.favorites.len() {
+            return None;
+        }
+        let viewport_size = window.viewport_size();
+        let viewport_w = viewport_size.width / px(1.);
+        let viewport_h = viewport_size.height / px(1.);
+        let menu_x_f = (self.sidebar_menu.x / px(1.)).clamp(8.0, (viewport_w - 238.0).max(8.0));
+        let menu_y_f = (self.sidebar_menu.y / px(1.)).clamp(8.0, (viewport_h - 230.0).max(8.0));
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .id("sidebar-menu-overlay")
+                .occlude()
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.sidebar_menu.visible = false;
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(|this, _, _, cx| {
+                        this.sidebar_menu.visible = false;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(menu_y_f))
+                        .left(px(menu_x_f))
+                        .id("sidebar-menu-panel")
+                        .w(px(230.))
+                        .bg(theme.bg_overlay)
+                        .border_1()
+                        .border_color(theme.border_light)
+                        .rounded(px(8.))
+                        .shadow_lg()
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .flex()
+                        .flex_col()
+                        .py_1()
+                        .child(sidebar_menu_item(
+                            "📑 Open in new tab",
+                            theme,
+                            cx,
+                            SidebarMenuAction::OpenInNewTab,
+                        ))
+                        .child(sidebar_menu_item(
+                            "🪟 Open in new window",
+                            theme,
+                            cx,
+                            SidebarMenuAction::OpenInNewWindow,
+                        ))
+                        .child(sidebar_menu_item(
+                            "📋 Copy as path",
+                            theme,
+                            cx,
+                            SidebarMenuAction::CopyPath,
+                        ))
+                        .child(ctx_sep(theme))
+                        .child(sidebar_menu_item(
+                            "📌 Unpin from Quick access",
+                            theme,
+                            cx,
+                            SidebarMenuAction::Unpin,
+                        ))
+                        .child(ctx_sep(theme))
+                        .child(sidebar_menu_item(
+                            "ℹ️ Properties",
+                            theme,
+                            cx,
+                            SidebarMenuAction::Properties,
+                        )),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// Rename / create / bulk rename / content search dialogs.
+    pub(crate) fn render_dialogs(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let theme = &self.theme;
+        let mut out: Vec<gpui::AnyElement> = Vec::new();
+
+        if self.rename_state.active {
+            let rename_display =
+                render_with_cursor(&self.rename_state.new_name, self.rename_state.cursor);
+            out.push(
+                dialog_overlay(
+                    "Rename",
+                    rename_display,
+                    "OK (Enter)",
+                    "Cancel (Esc)",
+                    DialogKind::Rename,
+                    theme,
+                    cx,
+                )
+                .into_any_element(),
+            );
+        }
+
+        if let Some(input) = self.create_input.as_ref() {
+            let (is_dir, name, cursor) = (input.is_dir, input.name.clone(), input.cursor);
+            let label = if is_dir { "New folder" } else { "New file" };
+            let display = if name.is_empty() {
+                "Enter name...\u{258E}".to_string()
+            } else {
+                render_with_cursor(&name, cursor)
+            };
+            out.push(
+                dialog_overlay(
+                    label,
+                    display,
+                    "Create (Enter)",
+                    "Cancel (Esc)",
+                    DialogKind::Create,
+                    theme,
+                    cx,
+                )
+                .into_any_element(),
+            );
+        }
+
+        if self.bulk_rename.active {
+            let pattern = self.bulk_rename.pattern.clone();
+            let cursor = self.bulk_rename.cursor;
+            let display = if pattern.is_empty() {
+                "Pattern...\u{258E}".to_string()
+            } else {
+                render_with_cursor(&pattern, cursor)
+            };
+            out.push(
+                dialog_overlay(
+                    "Bulk Rename (find)",
+                    display,
+                    "Rename (Enter)",
+                    "Cancel (Esc)",
+                    DialogKind::BulkRename,
+                    theme,
+                    cx,
+                )
+                .into_any_element(),
+            );
+        }
+
+        if self.content_search.active {
+            let query = self.content_search.query.clone();
+            let cursor = self.content_search.cursor;
+            let results = self.content_search.results.clone();
+            let display = if query.is_empty() {
+                "Search text...\u{258E}".to_string()
+            } else {
+                render_with_cursor(&query, cursor)
+            };
+            out.push(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .occlude()
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
+                    .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .w(px(500.))
+                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                cx.stop_propagation();
+                            })
+                            .bg(theme.bg_secondary)
+                            .border_1()
+                            .border_color(theme.border_accent)
+                            .rounded(px(6.))
+                            .p_3()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(theme.text_primary)
+                                    .child("Search content"),
+                            )
+                            .child(
+                                div()
+                                    .bg(theme.bg_primary)
+                                    .border_1()
+                                    .border_color(theme.border)
+                                    .rounded(px(4.))
+                                    .px_2()
+                                    .py_1()
+                                    .text_sm()
+                                    .text_color(theme.text_primary)
+                                    .child(display),
+                            )
+                            .when(!results.is_empty(), |this| {
+                                this.child(
+                                    div()
+                                        .id("content-search-results")
+                                        .max_h(px(200.))
+                                        .overflow_y_scroll()
+                                        .flex()
+                                        .flex_col()
+                                        .children(results.iter().map(|r| {
+                                            div()
+                                                .flex_shrink_0()
+                                                .text_xs()
+                                                .text_color(theme.text_secondary)
+                                                .px_1()
+                                                .child(r.clone())
+                                        })),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .justify_end()
+                                    .child(dialog_button(
+                                        "Search (Enter)",
+                                        theme,
+                                        true,
+                                        cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                                            this.do_content_search(cx);
+                                        }),
+                                    ))
+                                    .child(dialog_button(
+                                        "Cancel (Esc)",
+                                        theme,
+                                        false,
+                                        cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                                            this.content_search.active = false;
+                                            cx.notify();
+                                        }),
+                                    )),
+                            ),
+                    )
+                    .into_any_element(),
+            );
+        }
+
+        out
+    }
+
+    /// All floating overlays (drag feedback, menus, dialogs), in paint order.
+    pub(crate) fn render_overlays(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let mut out = self.render_drag_overlays(window);
+        if let Some(menu) = self.render_toolbar_menus(cx) {
+            out.push(menu);
+        }
+        if let Some(menu) = self.render_context_menu(window, cx) {
+            out.push(menu);
+        }
+        if let Some(menu) = self.render_sidebar_menu(window, cx) {
+            out.push(menu);
+        }
+        out.extend(self.render_dialogs(cx));
+        out
+    }
+}

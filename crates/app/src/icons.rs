@@ -1,0 +1,260 @@
+//! File icons (Windows shell icons when available) and image thumbnails.
+
+use std::io::Cursor;
+use std::path::Path;
+
+/// Extensions that can be decoded into raster thumbnails.
+pub fn is_thumbnail_ext(ext: &str) -> bool {
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "png" | "jpg" | "jpeg" | "jfif" | "jpe" | "gif" | "bmp" | "webp" | "ico" | "tif"
+            | "tiff" | "avif" | "qoi" | "tga" | "dds" | "hdr" | "exr"
+    )
+}
+
+/// Files whose icon is stored in the file itself, so the cache key must be per-path.
+fn uses_own_icon(ext: &str) -> bool {
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "exe" | "lnk" | "msi" | "scr" | "cpl" | "dll" | "url" | "cur" | "ani"
+    )
+}
+
+/// Cache key for the shell icon of an entry.
+pub fn icon_cache_key(path: &str, is_dir: bool, ext: &str) -> String {
+    if is_dir {
+        "dir".to_string()
+    } else if uses_own_icon(ext) {
+        format!("path:{}", path.to_lowercase())
+    } else {
+        format!("ext:{}", ext.to_lowercase())
+    }
+}
+
+/// Fallback emoji-style icon used when shell icons are unavailable.
+pub fn fallback_icon(is_dir: bool, ext: &str) -> &'static str {
+    if is_dir {
+        return "📁";
+    }
+    match ext.to_ascii_lowercase().as_str() {
+        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "iso" => "📦",
+        "png" | "jpg" | "jpeg" | "jfif" | "jpe" | "gif" | "bmp" | "webp" | "ico" | "tif"
+        | "tiff" | "avif" | "svg" => "🖼",
+        "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "wma" => "🎵",
+        "mp4" | "mkv" | "avi" | "mov" | "wmv" | "webm" | "mpg" | "mpeg" | "flv" => "🎬",
+        "pdf" => "📕",
+        "doc" | "docx" | "odt" | "rtf" => "📘",
+        "xls" | "xlsx" | "ods" | "csv" => "📊",
+        "ppt" | "pptx" | "odp" => "📙",
+        "rs" | "js" | "ts" | "jsx" | "tsx" | "py" | "java" | "c" | "cpp" | "h" | "hpp"
+        | "cs" | "go" | "rb" | "php" | "html" | "htm" | "css" | "json" | "xml" | "yaml"
+        | "yml" | "toml" | "sh" | "bash" | "zsh" | "bat" | "cmd" | "ps1" | "sql"
+        | "graphql" => "📜",
+        "exe" | "msi" | "scr" | "cpl" | "dll" | "lnk" | "url" => "⚙️",
+        "ttf" | "otf" | "woff" | "woff2" => "🔤",
+        "txt" | "md" | "log" | "ini" | "cfg" | "conf" => "📄",
+        _ => "📄",
+    }
+}
+
+/// Decode an image and encode a small PNG thumbnail.
+pub fn generate_thumbnail_png(path: &Path, max_size: u32) -> Option<Vec<u8>> {
+    let reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let decoded = reader.decode().ok()?;
+    let thumb = decoded.thumbnail(max_size, max_size);
+    let rgba = thumb.to_rgba8();
+
+    let mut png = Vec::new();
+    let mut cursor = Cursor::new(&mut png);
+    image::DynamicImage::ImageRgba8(rgba)
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .ok()?;
+    Some(png)
+}
+
+/// Load the Windows shell icon for an entry and encode it as PNG bytes.
+#[cfg(target_os = "windows")]
+pub fn load_shell_icon_png(path: &str, is_dir: bool, ext: &str, key: &str) -> Option<Vec<u8>> {
+    use std::mem::size_of;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::DestroyIcon;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    let use_file_attributes = !key.starts_with("path:");
+    let (wide_path, attributes) = if use_file_attributes {
+        if is_dir {
+            (wide("folder"), FILE_ATTRIBUTE_DIRECTORY)
+        } else if ext.is_empty() {
+            (wide("file"), FILE_ATTRIBUTE_NORMAL)
+        } else {
+            (wide(&format!("file.{}", ext)), FILE_ATTRIBUTE_NORMAL)
+        }
+    } else {
+        (wide(path), 0)
+    };
+
+    let mut shfi = SHFILEINFOW::default();
+    let flags = SHGFI_ICON
+        | SHGFI_LARGEICON
+        | if use_file_attributes { SHGFI_USEFILEATTRIBUTES } else { 0 };
+
+    let result = unsafe {
+        SHGetFileInfoW(
+            wide_path.as_ptr(),
+            attributes,
+            &mut shfi,
+            size_of::<SHFILEINFOW>() as u32,
+            flags,
+        )
+    };
+    if result == 0 || shfi.hIcon.is_null() {
+        return None;
+    }
+
+    let png = unsafe { hicon_to_png(shfi.hIcon) };
+    unsafe {
+        DestroyIcon(shfi.hIcon);
+    }
+    png
+}
+
+#[cfg(target_os = "windows")]
+unsafe fn hicon_to_png(hicon: windows_sys::Win32::UI::WindowsAndMessaging::HICON) -> Option<Vec<u8>> {
+    use std::ffi::c_void;
+    use std::mem::size_of;
+    use windows_sys::Win32::Graphics::Gdi::{
+        BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, DeleteObject, GetDC,
+        GetDIBits, GetObjectW, ReleaseDC,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetIconInfo, ICONINFO};
+
+    let mut info = ICONINFO::default();
+    if GetIconInfo(hicon, &mut info) == 0 {
+        return None;
+    }
+
+    let cleanup = || {
+        if !info.hbmColor.is_null() {
+            DeleteObject(info.hbmColor);
+        }
+        if !info.hbmMask.is_null() {
+            DeleteObject(info.hbmMask);
+        }
+    };
+
+    if info.hbmColor.is_null() {
+        cleanup();
+        return None;
+    }
+
+    let mut bm = BITMAP::default();
+    if GetObjectW(
+        info.hbmColor,
+        size_of::<BITMAP>() as i32,
+        &mut bm as *mut _ as *mut c_void,
+    ) == 0
+    {
+        cleanup();
+        return None;
+    }
+
+    let width = bm.bmWidth;
+    let height = bm.bmHeight;
+    if width <= 0 || height <= 0 || width > 512 || height > 512 {
+        cleanup();
+        return None;
+    }
+
+    let mut bmi = BITMAPINFO::default();
+    bmi.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+    bmi.bmiHeader.biWidth = width;
+    bmi.bmiHeader.biHeight = -height; // top-down DIB
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    let mut bgra = vec![0u8; (width * height * 4) as usize];
+    let hdc = GetDC(std::ptr::null_mut());
+    if hdc.is_null() {
+        cleanup();
+        return None;
+    }
+    let lines = GetDIBits(
+        hdc,
+        info.hbmColor,
+        0,
+        height as u32,
+        bgra.as_mut_ptr() as *mut c_void,
+        &mut bmi,
+        DIB_RGB_COLORS,
+    );
+    ReleaseDC(std::ptr::null_mut(), hdc);
+    cleanup();
+
+    if lines == 0 {
+        return None;
+    }
+
+    let has_alpha = bgra.chunks_exact(4).any(|px| px[3] != 0);
+    let mut rgba = Vec::with_capacity(bgra.len());
+    for px in bgra.chunks_exact(4) {
+        let alpha = if has_alpha { px[3] } else { 255 };
+        rgba.extend_from_slice(&[px[2], px[1], px[0], alpha]);
+    }
+
+    let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba)?;
+    let mut png = Vec::new();
+    let mut cursor = Cursor::new(&mut png);
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .ok()?;
+    Some(png)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn load_shell_icon_png(_path: &str, _is_dir: bool, _ext: &str, _key: &str) -> Option<Vec<u8>> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn extracts_shell_icon_png() {
+        let key = icon_cache_key("", false, "jpg");
+        let png = load_shell_icon_png("", false, "jpg", &key).expect("shell icon");
+        let decoded = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+            .expect("valid png");
+        assert!(decoded.width() > 0 && decoded.height() > 0);
+
+        let dir_key = icon_cache_key("", true, "");
+        assert!(load_shell_icon_png("", true, "", &dir_key).is_some());
+    }
+
+    #[test]
+    fn generates_png_thumbnail() {
+        let path = std::env::temp_dir().join("finder_test_thumb.png");
+        let mut source = image::RgbaImage::new(400, 200);
+        for (_, _, px) in source.enumerate_pixels_mut() {
+            *px = image::Rgba([200, 50, 50, 255]);
+        }
+        source.save(&path).expect("save test image");
+
+        let png = generate_thumbnail_png(&path, 128).expect("thumbnail");
+        let decoded = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+            .expect("valid thumbnail");
+        assert!(decoded.width() <= 128 && decoded.height() <= 128);
+
+        let _ = std::fs::remove_file(path);
+    }
+}

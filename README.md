@@ -55,6 +55,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
   - Botón de seleccionar todo en la barra de comandos o `Ctrl+A` selecciona todo en el panel activo.
   - Las acciones de copiar, cortar, pegar, eliminar y bulk rename actúan sobre toda la selección.
 - **Operaciones de archivos**:
+  - La interfaz se actualiza sola: crear, eliminar, renombrar, pegar o mover se reflejan de inmediato en la lista (se relee la carpeta visible desde disco) y el watcher en segundo plano refresca automáticamente la vista ante cambios hechos por otras aplicaciones (con un pequeño debounce).
   - Copiar, cortar y pegar con `Ctrl+C`, `Ctrl+X`, `Ctrl+V` o desde el menú contextual.
   - Si se pega en la misma carpeta, crea `archivo - Copy.ext`, `archivo - Copy (2).ext`, etc.
   - Operaciones de copia/movimiento en segundo plano con refresco automático.

@@ -41,21 +41,13 @@ impl FinderView {
         let location = self.current_location();
         let mut entries: Vec<rustexplorer_common::FileEntry> = match &location {
             Location::Fs(current_path) => {
-                let current_path_str = current_path.to_string_lossy().to_string();
-                tracing::debug!("update_directory_listing: {}", current_path_str);
-                if let Ok(idx) = self.index.read() {
-                    let entries: Vec<rustexplorer_common::FileEntry> = idx
-                        .list_directory(&current_path_str)
-                        .into_iter()
-                        .cloned()
-                        .collect();
-                    if entries.is_empty() && current_path.exists() {
-                        Self::read_directory_from_fs(current_path)
-                    } else {
-                        entries
-                    }
+                // Always read the visible directory from the filesystem. The
+                // in-memory index is updated by the debounced watcher and can lag
+                // behind just-performed create/delete/rename/copy operations.
+                tracing::debug!("update_directory_listing: {}", current_path.display());
+                if current_path.is_dir() {
+                    Self::read_directory_from_fs(current_path)
                 } else {
-                    tracing::error!("Failed to acquire index read lock");
                     Vec::new()
                 }
             }
@@ -190,35 +182,30 @@ impl FinderView {
     }
 
     pub(crate) fn update_right_listing(&mut self) {
-        let path_str = self.right_path.to_string_lossy().to_string();
-        if let Ok(idx) = self.index.read() {
-            let mut entries: Vec<rustexplorer_common::FileEntry> =
-                idx.list_directory(&path_str).into_iter().cloned().collect();
-
-            // If no entries found in index, fall back to direct filesystem read
-            if entries.is_empty() && self.right_path.exists() {
-                entries = Self::read_directory_from_fs(&self.right_path);
-            }
-
-            if self.right_path.parent().is_some() {
-                entries.insert(
+        // Read directly from disk (same freshness reason as the left pane).
+        let mut entries = if self.right_path.is_dir() {
+            Self::read_directory_from_fs(&self.right_path)
+        } else {
+            Vec::new()
+        };
+        if self.right_path.parent().is_some() {
+            entries.insert(
+                0,
+                rustexplorer_common::FileEntry::new(
+                    u64::MAX - 1,
+                    "..",
+                    String::new(),
+                    None,
+                    rustexplorer_common::EntryKind::Directory,
                     0,
-                    rustexplorer_common::FileEntry::new(
-                        u64::MAX - 1,
-                        "..",
-                        String::new(),
-                        None,
-                        rustexplorer_common::EntryKind::Directory,
-                        0,
-                        0,
-                        0,
-                        "",
-                        0,
-                    ),
-                );
-            }
-            self.right_results = entries;
+                    0,
+                    0,
+                    "",
+                    0,
+                ),
+            );
         }
+        self.right_results = entries;
         self.right_scroll
             .scroll_to_item_strict(0, ScrollStrategy::Top);
     }
@@ -469,6 +456,20 @@ impl FinderView {
         } else {
             self.update_directory_listing();
         }
+    }
+
+    /// Called when the background filesystem watcher reports changes. Drops
+    /// selections that no longer exist and re-reads the visible folders while
+    /// preserving their scroll positions.
+    pub(crate) fn refresh_after_filesystem_change(&mut self, cx: &mut Context<Self>) {
+        self.tabs[self.active_tab]
+            .selected_files
+            .retain(|path| std::path::Path::new(path).exists());
+        self.right_selected
+            .retain(|path| std::path::Path::new(path).exists());
+        self.refresh_listings_keeping_scroll();
+        self.refresh_preview_for_selection(cx);
+        cx.notify();
     }
 
     pub(crate) fn select_all(&mut self, cx: &mut Context<Self>) {

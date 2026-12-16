@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::{Debouncer, DebouncedEvent, DebouncedEventKind, new_debouncer};
+use notify_debouncer_mini::{new_debouncer, DebouncedEvent, DebouncedEventKind, Debouncer};
 
 use crate::FileIndex;
 
@@ -16,6 +17,18 @@ impl IndexWatcher {
     /// Start watching a directory for changes.
     /// Updates the index when files are created, modified, deleted, or renamed.
     pub fn watch(index: Arc<RwLock<FileIndex>>, root: &Path) -> anyhow::Result<Self> {
+        Self::watch_with_counter(index, root, Arc::new(AtomicU64::new(0)))
+    }
+
+    /// Like [`Self::watch`], but also bumps `change_counter` every time a batch of
+    /// filesystem changes has been applied to the index. The UI can poll this
+    /// counter to refresh listings automatically without coupling the core crate
+    /// to GPUI.
+    pub fn watch_with_counter(
+        index: Arc<RwLock<FileIndex>>,
+        root: &Path,
+        change_counter: Arc<AtomicU64>,
+    ) -> anyhow::Result<Self> {
         let index_clone = Arc::clone(&index);
         let root = root.to_path_buf();
 
@@ -27,7 +40,7 @@ impl IndexWatcher {
 
         // Spawn background thread to process events
         std::thread::spawn(move || {
-            Self::process_events(rx, index_clone, root);
+            Self::process_events(rx, index_clone, root, change_counter);
         });
 
         tracing::info!("Started filesystem watcher");
@@ -42,12 +55,17 @@ impl IndexWatcher {
         rx: std::sync::mpsc::Receiver<Result<Vec<DebouncedEvent>, notify::Error>>,
         index: Arc<RwLock<FileIndex>>,
         _root: PathBuf,
+        change_counter: Arc<AtomicU64>,
     ) {
         for result in rx {
             match result {
                 Ok(events) => {
+                    let had_events = !events.is_empty();
                     for event in events {
                         Self::handle_event(&index, event);
+                    }
+                    if had_events {
+                        change_counter.fetch_add(1, Ordering::Relaxed);
                     }
                 }
                 Err(e) => {
@@ -60,7 +78,7 @@ impl IndexWatcher {
     /// Handle a single filesystem event.
     fn handle_event(index: &Arc<RwLock<FileIndex>>, event: DebouncedEvent) {
         let path = &event.path;
-        
+
         match event.kind {
             DebouncedEventKind::Any | DebouncedEventKind::AnyContinuous => {
                 // Check if file/dir exists
@@ -82,7 +100,7 @@ impl IndexWatcher {
     /// Insert or update a file entry in the index.
     fn upsert_file_entry(index: &Arc<RwLock<FileIndex>>, path: &Path) {
         let path_str = path.to_string_lossy().to_string();
-        
+
         if let Ok(mut idx) = index.write() {
             // Check if already exists - update if so
             if idx.contains_path(&path_str) {
@@ -160,7 +178,7 @@ impl IndexWatcher {
     /// Insert or update a directory entry in the index.
     fn upsert_dir_entry(index: &Arc<RwLock<FileIndex>>, path: &Path) {
         let path_str = path.to_string_lossy().to_string();
-        
+
         if let Ok(mut idx) = index.write() {
             // Check if already exists
             if idx.contains_path(&path_str) {
@@ -204,7 +222,7 @@ impl IndexWatcher {
     /// Remove an entry from the index.
     fn remove_entry(index: &Arc<RwLock<FileIndex>>, path: &Path) {
         let path_str = path.to_string_lossy().to_string();
-        
+
         if let Ok(mut idx) = index.write() {
             let removed = idx.remove_by_path(&path_str);
             if removed > 0 {

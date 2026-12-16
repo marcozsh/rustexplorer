@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use gpui::{
@@ -60,7 +61,6 @@ pub(crate) struct FinderView {
     search_focused: bool,
     current_listing: Vec<rustexplorer_common::FileEntry>,
     cached_results: Vec<rustexplorer_common::FileEntry>,
-    index: Arc<RwLock<FileIndex>>,
     status_text: SharedString,
     focus_handle: FocusHandle,
 
@@ -99,6 +99,10 @@ pub(crate) struct FinderView {
 
     // Watcher
     _watcher: Option<IndexWatcher>,
+    /// Bumped by the watcher thread after applying a batch of filesystem events.
+    fs_change_counter: Arc<AtomicU64>,
+    /// Last `fs_change_counter` value already reflected in the visible listings.
+    fs_change_seen: u64,
 
     // Preview
     preview_visible: bool,
@@ -248,7 +252,13 @@ impl FinderView {
             Self::create_and_save_index(&index_path, &index_root)
         };
 
-        let watcher = IndexWatcher::watch(Arc::clone(&index), &index_root).ok();
+        let fs_change_counter = Arc::new(AtomicU64::new(0));
+        let watcher = IndexWatcher::watch_with_counter(
+            Arc::clone(&index),
+            &index_root,
+            Arc::clone(&fs_change_counter),
+        )
+        .ok();
 
         // Load tags (migra automáticamente los JSON legacy del directorio de trabajo)
         let tags_path = get_tags_path();
@@ -264,7 +274,6 @@ impl FinderView {
             search_focused: false,
             current_listing: Vec::new(),
             cached_results: Vec::new(),
-            index,
             status_text: SharedString::from("Listo"),
             focus_handle: cx.focus_handle(),
             tabs: vec![match start_location {
@@ -288,6 +297,8 @@ impl FinderView {
             create_input: None,
             favorites: Self::load_favorites().unwrap_or_else(Self::default_favorites),
             _watcher: watcher,
+            fs_change_counter,
+            fs_change_seen: 0,
             preview_visible: false,
             preview_width: PREVIEW_DEFAULT_WIDTH,
             preview_resizing: false,
@@ -341,6 +352,36 @@ impl FinderView {
                     view.search_cursor_visible = !view.search_cursor_visible;
                     cx.notify();
                 }
+            });
+            if updated.is_err() {
+                break;
+            }
+        })
+        .detach();
+
+        // Poll the watcher's change counter and refresh the visible listings on
+        // its own, so creates/deletes/renames (from this app or other programs)
+        // show up without requiring another interaction.
+        let fs_change_counter = Arc::clone(&view.fs_change_counter);
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(250))
+                .await;
+            let current = fs_change_counter.load(Ordering::Relaxed);
+            let updated = this.update(cx, |view, cx| {
+                if view.fs_change_seen == current {
+                    return;
+                }
+                if view.file_drag.as_ref().is_some_and(|drag| drag.dragging)
+                    || view.folder_drag.as_ref().is_some_and(|drag| drag.dragging)
+                    || view.window_drag.is_some()
+                    || view.preview_resizing
+                {
+                    // Try again on the next tick once the interaction finishes.
+                    return;
+                }
+                view.fs_change_seen = current;
+                view.refresh_after_filesystem_change(cx);
             });
             if updated.is_err() {
                 break;

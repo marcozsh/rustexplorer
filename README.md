@@ -9,6 +9,56 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
 ![Rust](https://img.shields.io/badge/Rust-2021-orange)
 ![GPUI](https://img.shields.io/badge/UI-GPUI%200.2-blue)
 
+## Capturas
+
+<p align="center">
+  <img src="docs/screenshots/details-preview.png" alt="RustExplorer en vista de detalles con el panel de vista previa abierto" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/grid-view.png" alt="RustExplorer en vista de cuadrícula con miniaturas de imágenes" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/dual-pane.png" alt="RustExplorer con el doble panel activo: fotos en cuadrícula a la izquierda y carpeta de diseño a la derecha" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/compress-menu.png" alt="Menú contextual de RustExplorer con el submenú Compress y los formatos disponibles" width="100%">
+</p>
+
+## ¿Por qué RustExplorer?
+
+### Características destacadas
+
+- **Ligero y rápido de verdad**: solo renderiza las filas visibles, no construye un índice recursivo de todo el árbol al arrancar y libera las texturas/recursos de imágenes que ya no se ven. En nuestras mediciones con un Escritorio grande (~814.000 entradas), RustExplorer se mantuvo alrededor de **80 MB** de memoria de trabajo frente a unos **167 MB** del Explorador de Windows en la misma pantalla; al minimizar recorta aún más el working set.
+- **Doble panel integrado**: dos paneles independientes (`Ctrl+D`) para copiar, mover y arrastrar archivos de una carpeta a otra sin abrir dos ventanas.
+- **Compresión sin salir de la app**: menú **Compress** con submenú que detecta qué herramientas hay instaladas y ofrece **ZIP** (integrado), **7Z** (7-Zip), **RAR** (WinRAR) y **TAR / TAR.GZ** (tar de Windows). Muestra un popup modal con barra de progreso (porcentaje real en ZIP/7Z) y ejecuta las herramientas externas sin abrir ventanas de consola.
+- **Teléfonos MTP integrados**: detecta teléfonos y almacenamientos USB al conectarlos y permite navegarlos dentro de la app, abrir y previsualizar archivos, crear carpetas, renombrar, eliminar, copiar/cortar/pegar y arrastrar y soltar entre PC y teléfono.
+- **Vista previa Quick Look (`Space`)**: imágenes, PDF con paginación, texto y metadatos de carpetas/binarios sin abrir otra aplicación; panel redimensionable.
+- **Productividad**: pestañas, historial atrás/adelante/subir, breadcrumb clickeable, búsqueda difusa con filtros (`ext:`, `size:`, `type:`), búsqueda de contenido, orden persistente, renombrado masivo, etiquetas de color persistentes, copias con nombres únicos y deshacer/rehacer básico.
+- **ZIP como carpeta virtual**: entra en archivos `.zip` como si fueran carpetas, navega subcarpetas y extrae todo o solo una selección, con protección contra rutas inseguras.
+- **Drag & drop completo**: dentro de la app, entre paneles, hacia favoritos de la barra lateral, hacia/desde el Explorador y otros programas (OLE nativo), y entre PC y teléfono.
+- **Interfaz GPU moderna y coherente**: tema oscuro ArchDark, fuentes e iconos de Windows 11, lista y cuadrícula virtualizadas.
+- **Código abierto (MIT)** en Rust + GPUI: ligero, auditable y fácil de extender.
+
+### RustExplorer vs. Explorador de Windows
+
+| Capacidad | RustExplorer | Explorador de Windows |
+| --- | --- | --- |
+| Consumo de memoria (Escritorio grande, medición propia) | ~80 MB estables | ~167 MB en la misma prueba |
+| Doble panel nativo | Sí (`Ctrl+D`) | No integrado (requiere dos ventanas) |
+| Compresión integrada con detección de herramientas | ZIP, 7Z, RAR, TAR, TAR.GZ + progreso | Principalmente ZIP y formatos según versión; RAR requiere WinRAR |
+| Teléfono MTP | Navegación, escritura y drag & drop dentro de la app | Integración básica del sistema |
+| Etiquetas de color visuales | Sí, persistentes | No nativo para archivos |
+| Renombrado masivo y búsqueda de contenido | Integrados | Requiere extensión o PowerShell |
+| Vista previa con `Space` + PDF paginado | Integrada | Panel de vista previa más limitado / PDF sin paginación integrada |
+| Zip explorable con extracción selectiva | Sí | Sí |
+| Interfaz GPU y tema oscuro | Sí | Sí (según versión) |
+| Código abierto y extensible | MIT | Propietario |
+
+> El Explorador de Windows sigue teniendo ventajas en integración profunda con el sistema (búsqueda indexada global, cuentas de nube, accesos de red, compartición y configuración de Windows). RustExplorer está enfocado en **navegación diaria rápida, control y ligereza**, no en reemplazar todos los servicios del sistema.
+
 ## Características
 
 - **Interfaz rápida y virtualizada** con listas virtualizadas (`uniform_list`): solo se renderizan las filas visibles.

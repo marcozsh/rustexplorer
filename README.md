@@ -56,7 +56,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
   - Botón de seleccionar todo en la barra de comandos o `Ctrl+A` selecciona todo en el panel activo.
   - Las acciones de copiar, cortar, pegar, eliminar y bulk rename actúan sobre toda la selección.
 - **Operaciones de archivos**:
-  - La interfaz se actualiza sola: crear, eliminar, renombrar, pegar o mover se reflejan de inmediato en la lista (se relee la carpeta visible desde disco) y el watcher en segundo plano refresca automáticamente la vista ante cambios hechos por otras aplicaciones (con un pequeño debounce), conservando la posición de scroll de la lista. Al crear una carpeta o archivo, el nuevo elemento se selecciona y se desplaza a la vista si hace falta, sin saltar al principio de la lista.
+  - La interfaz se actualiza sola: crear, eliminar, renombrar, pegar o mover se reflejan de inmediato en la lista (se relee la carpeta visible desde disco) y el watcher en segundo plano vigila las carpetas visibles (panel izquierdo y panel derecho si está activo, actualizándose al navegar) con un respaldo por sondeo de fechas de carpeta, refrescando automáticamente la vista ante cambios hechos por otras aplicaciones (con un pequeño debounce) y conservando la posición de scroll de la lista. Al crear una carpeta o archivo, el nuevo elemento se selecciona y se desplaza a la vista si hace falta, sin saltar al principio de la lista.
   - Copiar, cortar y pegar con `Ctrl+C`, `Ctrl+X`, `Ctrl+V` o desde el menú contextual.
   - Si se pega en la misma carpeta, crea `archivo - Copy.ext`, `archivo - Copy (2).ext`, etc.
   - Operaciones de copia/movimiento en segundo plano con refresco automático.
@@ -217,7 +217,7 @@ RustExplorer/
 
 ## Límites conocidos
 
-- Ya no se construye ni carga un índice recursivo del árbol de la carpeta inicial (en carpetas grandes como el Escritorio consumía cientos de MB); un watcher ligero (`notify`) solo avisa de cambios para refrescar el listado visible, y la búsqueda sigue limitada a la carpeta abierta.
+- Ya no se construye ni carga un índice recursivo del árbol de la carpeta inicial (en carpetas grandes como el Escritorio consumía cientos de MB); un watcher ligero (`notify`) observa solo las carpetas visibles (izquierda y derecha dual, sin recursión) más un respaldo por sondeo, y la búsqueda sigue limitada a la carpeta abierta.
 - La vista previa de imágenes muestra información básica en el panel de preview (las miniaturas se muestran en las listas).
 - Los iconos nativos del shell son específicos de Windows.
 - Algunas operaciones de deshacer están implementadas de forma básica.

@@ -1,20 +1,20 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 
 use gpui::{
     div, img, prelude::*, px, relative, size, uniform_list, App, AppContext, Bounds, Context,
-    FocusHandle, Image as GpuiImage, ImageFormat, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Render, ScrollStrategy, SharedString, Styled, StyledImage, TitlebarOptions,
-    UniformListScrollHandle, Window, WindowBounds, WindowOptions,
+    FocusHandle, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, RenderImage,
+    ScrollStrategy, SharedString, Styled, StyledImage, TitlebarOptions, UniformListScrollHandle,
+    Window, WindowBounds, WindowOptions,
 };
 
 use rustexplorer_core::ops;
 use rustexplorer_core::ops::undo::UndoStack;
 use rustexplorer_core::preview::{self, PreviewContent};
 use rustexplorer_core::tags::{TagColor, TagStore};
-use rustexplorer_core::{FileIndex, IndexWatcher, SearchEngine};
+use rustexplorer_core::{FsChangeWatcher, SearchEngine};
 use serde::{Deserialize, Serialize};
 
 use crate::theme::ArchDarkTheme;
@@ -104,7 +104,7 @@ pub(crate) struct FinderView {
     favorites: Vec<Favorite>,
 
     // Watcher
-    _watcher: Option<IndexWatcher>,
+    _watcher: Option<FsChangeWatcher>,
     /// Bumped by the watcher thread after applying a batch of filesystem events.
     fs_change_counter: Arc<AtomicU64>,
     /// Last `fs_change_counter` value already reflected in the visible listings.
@@ -147,8 +147,11 @@ pub(crate) struct FinderView {
     right_scroll: UniformListScrollHandle,
 
     // Icons & image thumbnails
-    icon_cache: HashMap<String, Option<Arc<GpuiImage>>>,
+    icon_cache: HashMap<String, Option<Arc<RenderImage>>>,
     thumb_cache: HashMap<String, ThumbState>,
+    /// Images evicted from our caches or replaced previews whose GPU sprite
+    /// atlas tiles still need to be dropped on the next render frame.
+    pending_drop_images: Vec<Arc<RenderImage>>,
     /// LRU order (least recently used first) for `thumb_cache`.
     thumb_order: VecDeque<String>,
     /// Bumped whenever `thumb_cache` is cleared so late async results are ignored.
@@ -201,10 +204,22 @@ pub(crate) fn open_explorer_window(
         move |window, cx| {
             window.set_window_title("RustExplorer");
             window.set_app_id("RustExplorer");
-            cx.new(move |cx| FinderView::new(cx, start_path))
+            let window_hwnd = window_raw_hwnd(window);
+            cx.new(move |cx| FinderView::new(cx, start_path, window_hwnd))
         },
     )?;
     Ok(())
+}
+
+fn window_raw_hwnd(window: &Window) -> isize {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match HasWindowHandle::window_handle(&*window) {
+        Ok(handle) => match handle.as_raw() {
+            RawWindowHandle::Win32(win32) => win32.hwnd.get() as isize,
+            _ => 0,
+        },
+        Err(_) => 0,
+    }
 }
 
 /// Resuelve la ruta recibida por línea de comandos a una ubicación inicial:
@@ -236,42 +251,31 @@ fn resolve_start_location(current_dir: &std::path::Path, raw: PathBuf) -> Option
 }
 
 impl FinderView {
-    pub(crate) fn new(cx: &mut Context<Self>, start_path: Option<PathBuf>) -> Self {
+    pub(crate) fn new(
+        cx: &mut Context<Self>,
+        start_path: Option<PathBuf>,
+        window_hwnd: isize,
+    ) -> Self {
         let current_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let start_location =
             start_path.and_then(|path| resolve_start_location(&current_path, path));
-        let index_root = match &start_location {
-            Some(Location::Fs(path)) => path.clone(),
+        // The visible listings are read directly from the filesystem and the
+        // search bar filters the current folder; no recursive FileIndex is
+        // needed. Building one for huge roots like the Desktop could retain
+        // hundreds of MB. A lightweight watcher only bumps the refresh counter.
+        let watch_root = match &start_location {
+            Some(Location::Fs(path)) if path.is_dir() => path.clone(),
             Some(Location::Zip { archive, .. }) => archive
                 .parent()
                 .filter(|parent| !parent.as_os_str().is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| current_path.clone()),
-            Some(Location::Shell { .. }) | None => current_path.clone(),
+            Some(Location::Shell { .. }) | Some(Location::Fs(_)) | None => current_path.clone(),
         };
-        // La caché del índice es única en la carpeta de datos; solo se reutiliza si
-        // fue construida para la misma raíz (CWD o carpeta pasada por argumento).
-        let index_path = get_index_path();
-        let cached_root = std::fs::read_to_string(get_index_root_path()).ok();
-        let cache_matches_root = cached_root
-            .as_deref()
-            .is_some_and(|cached| std::path::Path::new(cached.trim()) == index_root.as_path());
-        let index = if cache_matches_root && index_path.exists() {
-            match FileIndex::load(&index_path) {
-                Ok(idx) => Arc::new(RwLock::new(idx)),
-                Err(_) => Self::create_and_save_index(&index_path, &index_root),
-            }
-        } else {
-            Self::create_and_save_index(&index_path, &index_root)
-        };
+        remove_legacy_index_cache();
 
         let fs_change_counter = Arc::new(AtomicU64::new(0));
-        let watcher = IndexWatcher::watch_with_counter(
-            Arc::clone(&index),
-            &index_root,
-            Arc::clone(&fs_change_counter),
-        )
-        .ok();
+        let watcher = FsChangeWatcher::watch(&watch_root, Arc::clone(&fs_change_counter)).ok();
 
         // Load tags (migra automáticamente los JSON legacy del directorio de trabajo)
         let tags_path = get_tags_path();
@@ -338,6 +342,7 @@ impl FinderView {
             right_scroll: UniformListScrollHandle::new(),
             icon_cache: HashMap::new(),
             thumb_cache: HashMap::new(),
+            pending_drop_images: Vec::new(),
             thumb_order: VecDeque::new(),
             thumb_generation: 0,
             thumb_service: ThumbnailService::new(),
@@ -361,6 +366,28 @@ impl FinderView {
         };
 
         view.update_directory_listing();
+
+        // Trim the working set once when the window gets minimized; this does not
+        // touch our caches (only releases idle OS working-set pages).
+        if window_hwnd != 0 {
+            cx.spawn(async move |this, cx| {
+                let mut was_iconic = false;
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(500))
+                        .await;
+                    let iconic = window_is_iconic(window_hwnd);
+                    if iconic && !was_iconic {
+                        trim_process_working_set();
+                    }
+                    was_iconic = iconic;
+                    if this.update(cx, |_, _| {}).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
 
         // Blink the search caret at a low frequency without continuous rendering.
         cx.spawn(async move |this, cx| loop {

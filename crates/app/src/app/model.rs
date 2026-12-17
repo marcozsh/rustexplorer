@@ -1,14 +1,14 @@
 use super::*;
 pub(crate) enum ThumbState {
     Loading,
-    Ready(Arc<GpuiImage>),
+    Ready(Arc<RenderImage>),
     Failed,
 }
 
 pub(crate) enum PreviewImageState {
     None,
     Loading,
-    Ready(Arc<GpuiImage>),
+    Ready(Arc<RenderImage>),
     Failed,
 }
 

@@ -1,40 +1,6 @@
 use super::super::*;
 
 impl FinderView {
-    pub(crate) fn create_and_save_index(
-        index_path: &PathBuf,
-        root: &PathBuf,
-    ) -> Arc<RwLock<FileIndex>> {
-        let index = Arc::new(RwLock::new(FileIndex::new()));
-        let index_clone = Arc::clone(&index);
-        let root = root.clone();
-        let path = index_path.clone();
-        let root_marker_path = get_index_root_path();
-        std::thread::spawn(move || {
-            // Walk and build the new index without holding the shared write lock,
-            // so the UI never blocks while indexing.
-            let mut built = FileIndex::new();
-            match built.index_directory(&root) {
-                Ok(count) => {
-                    if let Err(e) = built.save(&path) {
-                        tracing::warn!("Failed to save index: {}", e);
-                    } else {
-                        // Remember which root this cache belongs to, so another
-                        // root (other CWD or CLI arg folder) rebuilds instead of reusing it.
-                        let _ =
-                            std::fs::write(&root_marker_path, root.to_string_lossy().as_bytes());
-                    }
-                    if let Ok(mut idx) = index_clone.write() {
-                        *idx = built;
-                    }
-                    tracing::info!("{} archivos indexados", count);
-                }
-                Err(e) => tracing::error!("Failed to index {:?}: {}", root, e),
-            }
-        });
-        index
-    }
-
     // ─── Tab helpers ──────────────────────────────────────────
 
     pub(crate) fn update_directory_listing(&mut self) {
@@ -348,7 +314,7 @@ impl FinderView {
         self.search_focused = false;
         if self.preview_visible {
             self.preview_content = None;
-            self.preview_image = PreviewImageState::None;
+            self.replace_preview_image(PreviewImageState::None);
             self.preview_path = None;
             self.pdf_page = 0;
             self.pdf_page_count = 0;
@@ -550,7 +516,7 @@ impl FinderView {
         }
         if self.preview_visible {
             self.preview_content = None;
-            self.preview_image = PreviewImageState::None;
+            self.replace_preview_image(PreviewImageState::None);
             self.preview_path = None;
             self.pdf_page = 0;
             self.pdf_page_count = 0;

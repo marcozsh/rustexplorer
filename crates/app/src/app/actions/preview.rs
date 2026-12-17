@@ -1,6 +1,15 @@
 use super::super::*;
 
 impl FinderView {
+    /// Replace the preview image, scheduling the previous GPU-backed image for
+    /// sprite-atlas cleanup on the next render.
+    pub(crate) fn replace_preview_image(&mut self, next: PreviewImageState) {
+        let old = std::mem::replace(&mut self.preview_image, next);
+        if let PreviewImageState::Ready(image) = old {
+            self.pending_drop_images.push(image);
+        }
+    }
+
     pub(crate) fn show_preview_for(&mut self, path: &str, cx: &mut Context<Self>) {
         if self.in_shell() && self.shell_items.contains_key(path) {
             self.show_shell_preview_for(path, cx);
@@ -14,7 +23,7 @@ impl FinderView {
     fn show_shell_preview_for(&mut self, target: &str, cx: &mut Context<Self>) {
         self.preview_visible = true;
         self.preview_path = Some(target.to_string());
-        self.preview_image = PreviewImageState::None;
+        self.replace_preview_image(PreviewImageState::None);
         self.pdf_page = 0;
         self.pdf_page_count = 0;
         let Some(entry) = self.shell_items.get(target).cloned() else {
@@ -53,7 +62,7 @@ impl FinderView {
                     Err(error) => {
                         view.preview_content =
                             Some(PreviewContent::Error(format!("Portable file: {}", error)));
-                        view.preview_image = PreviewImageState::None;
+                        view.replace_preview_image(PreviewImageState::None);
                         cx.notify();
                     }
                 }
@@ -84,16 +93,17 @@ impl FinderView {
         self.preview_visible = true;
         self.pdf_page = 0;
         self.pdf_page_count = 0;
-        self.preview_image = if image_path.is_some() || pdf_path.is_some() {
+        self.replace_preview_image(if image_path.is_some() || pdf_path.is_some() {
             PreviewImageState::Loading
         } else {
             PreviewImageState::None
-        };
+        });
 
         if let Some(image_path) = image_path {
             let expected_path = display_path.to_string();
             let task = cx.background_executor().spawn(async move {
                 icons::generate_thumbnail_png(std::path::Path::new(&image_path), 720)
+                    .and_then(|bytes| icons::png_to_render_image(&bytes))
             });
             cx.spawn(async move |this, cx| {
                 let result = task.await;
@@ -101,13 +111,12 @@ impl FinderView {
                     if view.preview_path.as_deref() != Some(expected_path.as_str()) {
                         return;
                     }
-                    view.preview_image = match result {
-                        Some(bytes) => PreviewImageState::Ready(Arc::new(GpuiImage::from_bytes(
-                            ImageFormat::Png,
-                            bytes,
-                        ))),
-                        None => PreviewImageState::Failed,
-                    };
+                    match result {
+                        Some(image) => {
+                            view.replace_preview_image(PreviewImageState::Ready(image));
+                        }
+                        None => view.replace_preview_image(PreviewImageState::Failed),
+                    }
                     cx.notify();
                 });
             })
@@ -136,10 +145,14 @@ impl FinderView {
     ) {
         let expected_path = self.preview_path.clone().unwrap_or_default();
         self.pdf_page = page;
-        self.preview_image = PreviewImageState::Loading;
-        let task = cx
-            .background_executor()
-            .spawn(async move { pdf::render_page_png(std::path::Path::new(&pdf_path), page, 900) });
+        self.replace_preview_image(PreviewImageState::Loading);
+        let task = cx.background_executor().spawn(async move {
+            let (bytes, page_count) =
+                pdf::render_page_png(std::path::Path::new(&pdf_path), page, 900)?;
+            let image = icons::png_to_render_image(&bytes)
+                .ok_or_else(|| "Invalid PDF preview image".to_string())?;
+            Ok::<_, String>((image, page_count))
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
@@ -147,16 +160,14 @@ impl FinderView {
                     return;
                 }
                 match result {
-                    Ok((bytes, page_count)) => {
+                    Ok((image, page_count)) => {
                         view.pdf_page_count = page_count;
-                        view.preview_image = PreviewImageState::Ready(Arc::new(
-                            GpuiImage::from_bytes(ImageFormat::Png, bytes),
-                        ));
+                        view.replace_preview_image(PreviewImageState::Ready(image));
                     }
                     Err(error) => {
                         view.preview_content =
                             Some(PreviewContent::Error(format!("PDF: {}", error)));
-                        view.preview_image = PreviewImageState::None;
+                        view.replace_preview_image(PreviewImageState::None);
                     }
                 }
                 cx.notify();
@@ -178,7 +189,7 @@ impl FinderView {
             }
         } else {
             self.preview_content = None;
-            self.preview_image = PreviewImageState::None;
+            self.replace_preview_image(PreviewImageState::None);
             self.preview_path = None;
             self.pdf_page = 0;
             self.pdf_page_count = 0;
@@ -189,7 +200,7 @@ impl FinderView {
     pub(crate) fn close_preview(&mut self, cx: &mut Context<Self>) {
         self.preview_visible = false;
         self.preview_content = None;
-        self.preview_image = PreviewImageState::None;
+        self.replace_preview_image(PreviewImageState::None);
         self.preview_path = None;
         self.pdf_page = 0;
         self.pdf_page_count = 0;

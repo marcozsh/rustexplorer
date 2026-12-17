@@ -8,6 +8,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::UNIX_EPOCH;
 
 use futures::channel::oneshot;
+use gpui::RenderImage;
 
 use crate::icons;
 
@@ -16,7 +17,7 @@ const MAX_QUEUED_JOBS: usize = 256;
 const WORKER_THREADS: usize = 2;
 
 pub enum ThumbOutcome {
-    Ready(Vec<u8>),
+    Ready(Arc<RenderImage>),
     Failed,
     Cancelled,
 }
@@ -94,10 +95,7 @@ impl Default for ThumbnailService {
     }
 }
 
-fn worker_loop(
-    queue: Arc<(Mutex<VecDeque<ThumbJob>>, Condvar)>,
-    generation: Arc<AtomicU64>,
-) {
+fn worker_loop(queue: Arc<(Mutex<VecDeque<ThumbJob>>, Condvar)>, generation: Arc<AtomicU64>) {
     loop {
         let job = {
             let (lock, condvar) = &*queue;
@@ -116,7 +114,10 @@ fn worker_loop(
         }
 
         let outcome = match load_or_generate_thumbnail(Path::new(&job.path), THUMBNAIL_SIZE) {
-            Some(bytes) => ThumbOutcome::Ready(bytes),
+            Some(bytes) => match icons::png_to_render_image(&bytes) {
+                Some(image) => ThumbOutcome::Ready(image),
+                None => ThumbOutcome::Failed,
+            },
             None => ThumbOutcome::Failed,
         };
         let _ = job.reply.send(outcome);
@@ -198,7 +199,10 @@ fn thumbnail_cache_dir() -> PathBuf {
     }
     if let Ok(home) = std::env::var("HOME") {
         if !home.is_empty() {
-            return PathBuf::from(home).join(".cache").join("rustexplorer").join("thumbnails");
+            return PathBuf::from(home)
+                .join(".cache")
+                .join("rustexplorer")
+                .join("thumbnails");
         }
     }
     std::env::temp_dir().join("rustexplorer").join("thumbnails")

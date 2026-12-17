@@ -9,6 +9,9 @@ mod thumbs;
 
 use gpui::{App, Application};
 
+#[global_allocator]
+static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     tracing_subscriber::fmt::init();
     // Optional start path (folder or .zip; other files open their parent folder).

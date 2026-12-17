@@ -8,6 +8,37 @@ use notify_debouncer_mini::{new_debouncer, DebouncedEvent, DebouncedEventKind, D
 
 use crate::FileIndex;
 
+/// Lightweight recursive filesystem watcher that only bumps a change counter
+/// (no in-memory recursive index). Used by the app to refresh the visible
+/// directory listing; building a full `FileIndex` of large trees such as the
+/// Desktop can retain hundreds of MB for functionality that is not wired up.
+pub struct FsChangeWatcher {
+    _debouncer: Debouncer<RecommendedWatcher>,
+}
+
+impl FsChangeWatcher {
+    pub fn watch(root: &Path, change_counter: Arc<AtomicU64>) -> anyhow::Result<Self> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut debouncer = new_debouncer(Duration::from_millis(400), tx)?;
+        debouncer.watcher().watch(root, RecursiveMode::Recursive)?;
+        std::thread::spawn(move || {
+            for result in rx {
+                match result {
+                    Ok(events) => {
+                        if !events.is_empty() {
+                            change_counter.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    Err(error) => tracing::error!("Watcher error: {}", error),
+                }
+            }
+        });
+        Ok(Self {
+            _debouncer: debouncer,
+        })
+    }
+}
+
 /// Filesystem watcher that updates the index incrementally.
 pub struct IndexWatcher {
     _debouncer: Debouncer<RecommendedWatcher>,

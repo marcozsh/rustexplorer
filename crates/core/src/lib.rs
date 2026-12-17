@@ -1,9 +1,9 @@
 pub mod index;
-pub mod search;
 pub mod ops;
 pub mod preview;
+pub mod search;
 pub mod tags;
 
+pub use index::watcher::{FsChangeWatcher, IndexWatcher};
 pub use index::FileIndex;
-pub use index::watcher::IndexWatcher;
 pub use search::SearchEngine;

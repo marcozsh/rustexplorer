@@ -68,15 +68,12 @@ pub(crate) fn migrate_file_if_missing(
 pub(crate) fn migrate_cwd_file(new_path: &std::path::Path, legacy_name: &str) -> bool {
     migrate_file_if_missing(new_path, &cwd_path(legacy_name))
 }
-
-/// Caché del índice (`bincode`) en la carpeta de datos.
-pub(crate) fn get_index_path() -> PathBuf {
-    app_data_dir().join("index.cache")
-}
-
-/// Raíz para la que fue construida la caché de `index.cache`.
-pub(crate) fn get_index_root_path() -> PathBuf {
-    app_data_dir().join("index.root")
+/// Delete the legacy recursive index cache files (no longer built by the app;
+/// stale caches from older versions can be huge on folders like the Desktop).
+pub(crate) fn remove_legacy_index_cache() {
+    let dir = app_data_dir();
+    let _ = std::fs::remove_file(dir.join("index.cache"));
+    let _ = std::fs::remove_file(dir.join("index.root"));
 }
 
 pub(crate) fn get_tags_path() -> PathBuf {

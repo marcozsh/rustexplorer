@@ -31,7 +31,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
   - En Windows usa los iconos del shell (`SHGetFileInfoW`) para tipos comunes (`.zip`, `.rar`, imágenes, PDF, etc.).
   - Archivos con icono propio incrustado (`.exe`, `.lnk`, `.msi`, etc.) usan su propio icono.
   - Fallback con iconos por categoría si el icono del sistema no está disponible.
-- **Memoria acotada**: la caché de iconos del shell está limitada a 512 entradas; la imagen grande de la vista previa se libera al cerrarla o al cambiar la selección; las listas virtualizadas solo conservan lo visible.
+- **Memoria acotada**: la caché de iconos del shell está limitada a 512 entradas y la caché de miniaturas a 192; las imágenes evictadas/liberadas se retiran también de la caché de assets y del atlas GPU de GPUI, la imagen grande de la vista previa se libera al cerrarla o al cambiar la selección; las listas virtualizadas solo conservan lo visible. Las miniaturas/vistas previas de fotos JPEG/BMP se decodifican escaladas mediante el proveedor de miniaturas de Windows (sin decodificar la imagen completa en el proceso), se usa el allocator mimalloc y al minimizar la ventana se recorta el working set del proceso.
 - **Navegación**:
   - Acepta una ruta como argumento de línea de comandos: `rustexplorer.exe "C:\carpeta"` abre esa carpeta como pestaña inicial, `rustexplorer.exe "C:\archivo.zip"` lo abre como carpeta virtual y, si se pasa otro archivo, abre su carpeta contenedora. Sirve para registrar RustExplorer como manejador de carpetas en Windows (`"%1"`).
   - Pestañas múltiples.
@@ -43,7 +43,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
   - Las **unidades de disco** de la barra lateral muestran la etiqueta de la unidad, una barra de uso y el espacio libre/total (formato `187 GB free of 931 GB`, como el Explorador de Windows).
   - Las **unidades y dispositivos conectados** se detectan automáticamente al enchufar/desenchufar un USB o un teléfono (igual que el Explorador de Windows): las unidades nuevas aparecen como tiles con su barra de uso y desaparecen al desconectarlas; los teléfonos/dispositivos MTP sin letra de unidad se muestran con icono de teléfono en la barra lateral y se navegan **dentro de RustExplorer** (como una ubicación virtual: dispositivo → almacenamiento → carpetas/archivos, con breadcrumb, atrás/adelante/subir, pestañas, búsqueda/orden, vista previa y apertura de archivos mediante una copia temporal en caché). En el teléfono se pueden **crear carpetas, renombrar, eliminar, copiar/cortar/pegar y arrastrar y soltar** archivos y carpetas tanto dentro del dispositivo como entre el PC y el teléfono (arrastrando hacia/desde una carpeta o el panel, o usando la barra lateral; por defecto copia entre PC y teléfono y mueve dentro del mismo dispositivo/volumen, con Ctrl para copiar y Shift para mover).
 - **Búsqueda en la carpeta actual**:
-  - Filtra el listado del directorio abierto (sin consultar otros discos ni el índice global).
+  - Filtra el listado del directorio abierto (sin consultar otros discos ni índices globales).
   - Búsqueda difusa por nombre con `nucleo-matcher`.
   - Filtros: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
   - Cursor parpadeante y edición con flechas, `Home`, `End`, `Backspace` y `Delete`.
@@ -113,7 +113,7 @@ cargo run --release
 cargo build --release
 ```
 
-> **Datos y persistencia:** los datos de la app viven en `%LOCALAPPDATA%\RustExplorer` (independiente del directorio de trabajo y de dónde esté el `.exe`): `pinned.json` (favoritos anclados), `tags.json` (etiquetas de color), `index.cache` + `index.root` (caché del índice y su carpeta raíz) y `thumbnails\` (miniaturas). La primera vez que se ejecute esta versión desde una carpeta que todavía tenga los archivos viejos en el CWD (`.rustexplorer_pinned.json`, `.rustexplorer_tags.json` o los `.finder_*.json`), se migran automáticamente a `%LOCALAPPDATA%\RustExplorer`. La caché del índice se regenera sola si no existe o si corresponde a otra carpeta raíz.
+> **Datos y persistencia:** los datos de la app viven en `%LOCALAPPDATA%\RustExplorer` (independiente del directorio de trabajo y de dónde esté el `.exe`): `pinned.json` (favoritos anclados), `tags.json` (etiquetas de color) y `thumbnails\` (miniaturas). Las versiones anteriores guardaban además `index.cache` + `index.root`; se eliminan automáticamente al iniciar la versión actual (ya no se construye un índice recursivo del árbol de carpetas). La primera vez que se ejecute esta versión desde una carpeta que todavía tenga los archivos viejos en el CWD (`.rustexplorer_pinned.json`, `.rustexplorer_tags.json` o los `.finder_*.json`), se migran automáticamente a `%LOCALAPPDATA%\RustExplorer`.
 >
 > **Carpeta inicial:** sin argumentos se usa el directorio de trabajo (`current_dir`); también se puede pasar una carpeta o un `.zip` como primer argumento (`rustexplorer.exe "C:\carpeta"`).
 
@@ -217,7 +217,7 @@ RustExplorer/
 
 ## Límites conocidos
 
-- El índice en segundo plano cubre únicamente el árbol de la carpeta inicial; la barra de búsqueda ahora está limitada al listado de la carpeta abierta.
+- Ya no se construye ni carga un índice recursivo del árbol de la carpeta inicial (en carpetas grandes como el Escritorio consumía cientos de MB); un watcher ligero (`notify`) solo avisa de cambios para refrescar el listado visible, y la búsqueda sigue limitada a la carpeta abierta.
 - La vista previa de imágenes muestra información básica en el panel de preview (las miniaturas se muestran en las listas).
 - Los iconos nativos del shell son específicos de Windows.
 - Algunas operaciones de deshacer están implementadas de forma básica.

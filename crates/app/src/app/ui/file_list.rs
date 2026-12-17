@@ -135,6 +135,7 @@ impl FinderView {
         is_parent: bool,
         ext: &str,
         visual_size: f32,
+        allow_thumbnail: bool,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let theme = self.theme;
@@ -155,7 +156,7 @@ impl FinderView {
                 .into_any_element();
         }
 
-        if !is_dir && icons::is_thumbnail_ext(ext) {
+        if allow_thumbnail && !is_dir && icons::is_thumbnail_ext(ext) {
             if let Some(thumb) = self.ensure_thumbnail(path, cx) {
                 return div()
                     .w(px(visual_size))
@@ -262,6 +263,7 @@ impl FinderView {
             theme.border
         };
         let ext_upper = extension.to_uppercase();
+        let allow_thumbnails = self.in_zip().is_none() && !self.in_shell();
         let pointer_drag = if is_parent || self.in_zip().is_some() {
             None
         } else {
@@ -273,7 +275,15 @@ impl FinderView {
                 was_selected: is_selected,
             })
         };
-        let visual = self.entry_visual(&path, is_dir, is_parent, &extension, visual_size, cx);
+        let visual = self.entry_visual(
+            &path,
+            is_dir,
+            is_parent,
+            &extension,
+            visual_size,
+            allow_thumbnails,
+            cx,
+        );
 
         Some(
             div()
@@ -301,7 +311,9 @@ impl FinderView {
                         if is_parent {
                             this.open_parent_in_new_tab(cx);
                         } else if is_dir {
-                            if let Some((archive, _)) = this.in_zip() {
+                            if this.in_shell() {
+                                this.open_shell_folder_in_new_tab(&middle_path, cx);
+                            } else if let Some((archive, _)) = this.in_zip() {
                                 let inner = middle_path.clone();
                                 this.open_location_in_new_tab(
                                     Location::Zip {
@@ -465,6 +477,7 @@ impl FinderView {
             } else {
                 theme.bg_primary
             };
+            let allow_thumbnails = self.in_zip().is_none() && !self.in_shell();
             let pointer_drag = if is_parent || self.in_zip().is_some() {
                 None
             } else {
@@ -476,7 +489,15 @@ impl FinderView {
                     was_selected: is_selected,
                 })
             };
-            let visual = self.entry_visual(&path, is_dir, is_parent, &extension, grid_icon, cx);
+            let visual = self.entry_visual(
+                &path,
+                is_dir,
+                is_parent,
+                &extension,
+                grid_icon,
+                allow_thumbnails,
+                cx,
+            );
             cards.push(
                 div()
                     .w(px(card_width))
@@ -508,7 +529,9 @@ impl FinderView {
                             if is_parent {
                                 this.open_parent_in_new_tab(cx);
                             } else if is_dir {
-                                if let Some((archive, _)) = this.in_zip() {
+                                if this.in_shell() {
+                                    this.open_shell_folder_in_new_tab(&middle_path, cx);
+                                } else if let Some((archive, _)) = this.in_zip() {
                                     let inner = middle_path.clone();
                                     this.open_location_in_new_tab(
                                         Location::Zip {
@@ -646,7 +669,7 @@ impl FinderView {
         let ext_upper = extension.to_uppercase();
         let visual_size = self.list_icon_size();
         let row_height = 26.0f32.max(visual_size + 8.0);
-        let visual = self.entry_visual(&path, is_dir, is_parent, &extension, visual_size, cx);
+        let visual = self.entry_visual(&path, is_dir, is_parent, &extension, visual_size, true, cx);
         let click_path = path.clone();
         let row_id = if is_parent {
             "right___parent__".to_string()

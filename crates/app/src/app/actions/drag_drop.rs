@@ -72,23 +72,51 @@ impl FinderView {
         &self,
         pane: ActivePane,
         entry: &rustexplorer_common::FileEntry,
-    ) -> Option<PathBuf> {
+    ) -> Option<DropFolder> {
         if entry.name == ".." {
             return match pane {
                 ActivePane::Left => match &self.active_tab().location {
-                    Location::Fs(path) => path.parent().map(|parent| parent.to_path_buf()),
+                    Location::Fs(path) => path
+                        .parent()
+                        .map(|parent| DropFolder::Local(parent.to_path_buf())),
+                    Location::Shell { crumbs } => {
+                        if crumbs.len() > 1 {
+                            let parent = &crumbs[crumbs.len() - 2];
+                            Some(DropFolder::Shell {
+                                target: parent.target.clone(),
+                                pidl: parent.pidl.clone(),
+                            })
+                        } else {
+                            None
+                        }
+                    }
                     Location::Zip { .. } => None,
                 },
-                ActivePane::Right => self.right_path.parent().map(|parent| parent.to_path_buf()),
+                ActivePane::Right => self
+                    .right_path
+                    .parent()
+                    .map(|parent| DropFolder::Local(parent.to_path_buf())),
             };
         }
         if !entry.is_dir() {
             return None;
         }
-        if pane == ActivePane::Left && self.in_zip().is_some() {
-            return None;
+        if pane == ActivePane::Left {
+            match &self.active_tab().location {
+                Location::Zip { .. } => None,
+                Location::Shell { .. } => self
+                    .shell_items
+                    .get(&entry.path)
+                    .filter(|item| item.is_dir)
+                    .map(|item| DropFolder::Shell {
+                        target: item.target.clone(),
+                        pidl: item.pidl.clone(),
+                    }),
+                Location::Fs(_) => Some(DropFolder::Local(PathBuf::from(&entry.path))),
+            }
+        } else {
+            Some(DropFolder::Local(PathBuf::from(&entry.path)))
         }
-        Some(PathBuf::from(&entry.path))
     }
 
     /// Resolve the drop target under logical window coordinates `(x, y)`.
@@ -173,7 +201,7 @@ impl FinderView {
                         if let Some(entry) = self.cached_results.get(index) {
                             return self
                                 .row_drop_folder(ActivePane::Left, entry)
-                                .map(DropDestination::Folder);
+                                .map(drop_folder_to_destination);
                         }
                     }
                 }
@@ -197,7 +225,7 @@ impl FinderView {
             if let Some(entry) = self.cached_results.get(row) {
                 return self
                     .row_drop_folder(ActivePane::Left, entry)
-                    .map(DropDestination::Folder);
+                    .map(drop_folder_to_destination);
             }
             if self.in_zip().is_some() {
                 return None;
@@ -221,23 +249,31 @@ impl FinderView {
             if let Some(entry) = self.right_results.get(row) {
                 return self
                     .row_drop_folder(ActivePane::Right, entry)
-                    .map(DropDestination::Folder);
+                    .map(drop_folder_to_destination);
             }
         }
         Some(DropDestination::Pane(ActivePane::Right))
     }
 
     /// Destination folder for a resolved target, if it can receive files.
-    pub(crate) fn destination_path(&self, target: &DropDestination) -> Option<PathBuf> {
+    pub(crate) fn destination_folder(&self, target: &DropDestination) -> Option<DropFolder> {
         match target {
-            DropDestination::Folder(path) => Some(path.clone()),
+            DropDestination::Folder(path) => Some(DropFolder::Local(path.clone())),
+            DropDestination::ShellFolder { target, pidl } => Some(DropFolder::Shell {
+                target: target.clone(),
+                pidl: pidl.clone(),
+            }),
             DropDestination::Pane(ActivePane::Left) => match &self.active_tab().location {
-                Location::Fs(path) => Some(path.clone()),
+                Location::Fs(path) => Some(DropFolder::Local(path.clone())),
+                Location::Shell { crumbs } => crumbs.last().map(|crumb| DropFolder::Shell {
+                    target: crumb.target.clone(),
+                    pidl: crumb.pidl.clone(),
+                }),
                 Location::Zip { .. } => None,
             },
             DropDestination::Pane(ActivePane::Right) => {
                 if self.dual_pane {
-                    Some(self.right_path.clone())
+                    Some(DropFolder::Local(self.right_path.clone()))
                 } else {
                     None
                 }
@@ -245,17 +281,20 @@ impl FinderView {
             DropDestination::SidebarFavorite(index) => self
                 .favorites
                 .get(*index)
-                .map(|favorite| favorite.path.clone()),
+                .filter(|favorite| favorite.shell_target.is_none())
+                .map(|favorite| DropFolder::Local(favorite.path.clone())),
             DropDestination::SidebarPin(_) => None,
         }
     }
 
     /// Copy or move? Ctrl forces copy, Shift forces move, otherwise Explorer's
-    /// same-volume rule applies.
-    pub(crate) fn drag_effect_for(
+    /// default applies: move within the same local volume or within a portable
+    /// device, copy between PC and phone / different volumes.
+    pub(crate) fn drag_effect_for_folder(
         &self,
         paths: &[PathBuf],
-        destination: &Path,
+        source_shell: bool,
+        destination: &DropFolder,
         control: bool,
         shift: bool,
     ) -> DragEffect {
@@ -263,21 +302,40 @@ impl FinderView {
             DragEffect::Copy
         } else if shift {
             DragEffect::Move
-        } else if !paths.is_empty() && paths.iter().all(|path| same_volume(path, destination)) {
-            DragEffect::Move
         } else {
-            DragEffect::Copy
+            match destination {
+                DropFolder::Local(destination) => {
+                    if !source_shell
+                        && !paths.is_empty()
+                        && paths.iter().all(|path| same_volume(path, destination))
+                    {
+                        DragEffect::Move
+                    } else {
+                        DragEffect::Copy
+                    }
+                }
+                DropFolder::Shell { .. } => {
+                    if source_shell {
+                        DragEffect::Move
+                    } else {
+                        DragEffect::Copy
+                    }
+                }
+            }
         }
     }
 
     pub(crate) fn drag_hover_folder(&self, path: &str) -> bool {
-        matches!(
-            self.file_drag
-                .as_ref()
-                .filter(|drag| drag.dragging)
-                .and_then(|drag| drag.hover.as_ref()),
-            Some(DropDestination::Folder(target)) if target.as_os_str() == OsStr::new(path)
-        )
+        match self
+            .file_drag
+            .as_ref()
+            .filter(|drag| drag.dragging)
+            .and_then(|drag| drag.hover.as_ref())
+        {
+            Some(DropDestination::Folder(target)) => target.as_os_str() == OsStr::new(path),
+            Some(DropDestination::ShellFolder { target, .. }) => target == path,
+            _ => false,
+        }
     }
 
     pub(crate) fn drag_sidebar_pin_index(&self) -> Option<usize> {
@@ -326,10 +384,12 @@ impl FinderView {
         } else {
             Some(pointer.path.clone())
         };
+        let source_shell = pointer.pane == ActivePane::Left && self.in_shell();
         self.file_drag = Some(FileDragState {
             paths,
             label,
             source_pane: pointer.pane,
+            source_shell,
             select_only,
             start,
             current: start,
@@ -459,20 +519,21 @@ impl FinderView {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(25))
                 .await;
-            let mut outside_paths: Option<Vec<PathBuf>> = None;
+            let mut outside_paths: Option<(Vec<PathBuf>, bool)> = None;
             let mut finished = false;
             let updated = this.update(cx, |view, cx| {
                 if view.drag_watch_generation != generation {
                     finished = true;
                     return;
                 }
-                let paths = match view.file_drag.as_ref().filter(|drag| drag.dragging) {
-                    Some(drag) => drag.paths.clone(),
-                    None => {
-                        finished = true;
-                        return;
-                    }
-                };
+                let (paths, source_shell) =
+                    match view.file_drag.as_ref().filter(|drag| drag.dragging) {
+                        Some(drag) => (drag.paths.clone(), drag.source_shell),
+                        None => {
+                            finished = true;
+                            return;
+                        }
+                    };
                 if !left_button_still_down() {
                     // The release happened without reaching our mouse-up handler.
                     view.file_drag = None;
@@ -494,19 +555,19 @@ impl FinderView {
                 let foreground = foreground_window_hwnd();
                 let focus_lost = foreground != 0 && foreground != source_hwnd;
                 if leave_window || focus_lost {
-                    outside_paths = Some(paths);
+                    outside_paths = Some((paths, source_shell));
                 }
             });
             if updated.is_err() {
                 break;
             }
-            if let Some(paths) = outside_paths {
+            if let Some((paths, source_shell)) = outside_paths {
                 let _ = this.update(cx, |view, cx| {
                     if view.drag_watch_generation != generation {
                         return;
                     }
                     view.file_drag = None;
-                    view.start_native_drag_out(paths, source_hwnd, cx);
+                    view.start_native_drag_out(paths, source_shell, source_hwnd, cx);
                     cx.notify();
                 });
                 break;
@@ -524,6 +585,7 @@ impl FinderView {
     pub(crate) fn start_native_drag_out(
         &mut self,
         paths: Vec<PathBuf>,
+        source_shell: bool,
         source_hwnd: isize,
         cx: &mut Context<Self>,
     ) {
@@ -540,17 +602,45 @@ impl FinderView {
             cx.notify();
             return;
         }
-        let first = &paths[0];
-        let is_dir = first.is_dir();
-        let ext = first.extension().and_then(|ext| ext.to_str()).unwrap_or("");
-        let first_text = first.to_string_lossy().to_string();
-        let key = icons::icon_cache_key(&first_text, is_dir, ext);
-        let drag_image_png = icons::load_shell_icon_png(&first_text, is_dir, ext, &key)
-            .unwrap_or_else(fallback_drag_png);
+        let (paths, shell_parent_pidl, shell_pidls, drag_image_png) = if source_shell {
+            let mut pidls = Vec::new();
+            for path in &paths {
+                let key = path.to_string_lossy().to_string();
+                if let Some(entry) = self.shell_items.get(&key) {
+                    pidls.push(entry.pidl.clone());
+                }
+            }
+            if pidls.is_empty() {
+                self.status_text = SharedString::from("Items are no longer available");
+                cx.notify();
+                return;
+            }
+            let parent_pidl = self
+                .shell_crumbs()
+                .and_then(|crumbs| crumbs.last().map(|crumb| crumb.pidl.clone()))
+                .unwrap_or_default();
+            (Vec::new(), parent_pidl, pidls, fallback_drag_png())
+        } else {
+            let first = &paths[0];
+            let is_dir = first.is_dir();
+            let ext = first.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+            let first_text = first.to_string_lossy().to_string();
+            let key = icons::icon_cache_key(&first_text, is_dir, ext);
+            let png = icons::load_shell_icon_png(&first_text, is_dir, ext, &key)
+                .unwrap_or_else(fallback_drag_png);
+            (paths.clone(), Vec::new(), Vec::new(), png)
+        };
         let (tx, rx) = futures::channel::oneshot::channel();
+        let count = if source_shell {
+            shell_pidls.len()
+        } else {
+            paths.len()
+        };
         let job = NativeDragJob {
             hwnd: hwnd as isize,
-            paths: paths.clone(),
+            paths,
+            shell_parent_pidl,
+            shell_pidls,
             drag_image_png,
             done: Arc::new(std::sync::Mutex::new(Some(tx))),
         };
@@ -563,7 +653,6 @@ impl FinderView {
             cx.notify();
             return;
         }
-        let count = paths.len();
         self.status_text = SharedString::from(format!("Dragging {} item(s)...", count));
         cx.spawn(async move |this, cx| {
             let result = rx.await;
@@ -608,6 +697,9 @@ impl FinderView {
         let grid = self.left_grid_scroll.0.borrow().base_handle.offset();
         let right = self.right_scroll.0.borrow().base_handle.offset();
         self.update_directory_listing();
+        if self.dual_pane {
+            self.update_right_listing();
+        }
         self.left_scroll.0.borrow().base_handle.set_offset(left);
         self.left_grid_scroll
             .0
@@ -624,13 +716,14 @@ impl FinderView {
     pub(crate) fn perform_file_drop_to_target(
         &mut self,
         paths: Vec<PathBuf>,
+        source_shell: bool,
         target: DropDestination,
         effect: DragEffect,
         source_pane: Option<ActivePane>,
         cx: &mut Context<Self>,
     ) {
         if let DropDestination::SidebarPin(index) = target {
-            if paths.len() == 1 && paths[0].is_dir() {
+            if !source_shell && paths.len() == 1 && paths[0].is_dir() {
                 let path = &paths[0];
                 let name = path
                     .file_name()
@@ -646,44 +739,145 @@ impl FinderView {
             return;
         }
 
-        let Some(destination) = self.destination_path(&target) else {
+        let Some(destination) = self.destination_folder(&target) else {
             self.status_text = SharedString::from("Invalid drop target");
             cx.notify();
             return;
         };
-        if !destination.is_dir() {
-            self.status_text = SharedString::from("Drop target is not a folder");
-            cx.notify();
-            return;
+        match &destination {
+            DropFolder::Local(path) if !path.is_dir() => {
+                self.status_text = SharedString::from("Drop target is not a folder");
+                cx.notify();
+                return;
+            }
+            DropFolder::Shell { pidl, .. } if pidl.is_empty() => {
+                self.status_text = SharedString::from("Drop target is not a folder");
+                cx.notify();
+                return;
+            }
+            _ => {}
         }
-        // Ignore duplicate source paths while keeping their order.
+
+        let current_shell_target = match &self.active_tab().location {
+            Location::Shell { crumbs } => crumbs.last().map(|crumb| crumb.target.clone()),
+            _ => None,
+        };
+        let destination_label = match &destination {
+            DropFolder::Local(path) => path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| path.to_string_lossy().to_string()),
+            DropFolder::Shell { target, .. } => current_shell_target
+                .as_deref()
+                .filter(|current| current == target)
+                .and_then(|_| {
+                    self.shell_crumbs()
+                        .and_then(|crumbs| crumbs.last().map(|crumb| crumb.title.clone()))
+                })
+                .or_else(|| {
+                    target
+                        .rsplit(['\\', '/'])
+                        .next()
+                        .filter(|part| !part.is_empty())
+                        .map(|part| part.to_string())
+                })
+                .unwrap_or_else(|| "portable device".to_string()),
+        };
+
         let mut unique = Vec::with_capacity(paths.len());
         for path in paths {
             if !unique.contains(&path) {
                 unique.push(path);
             }
         }
+        let moving = effect == DragEffect::Move;
+
+        if source_shell {
+            let mut sources = Vec::new();
+            let mut skipped = 0usize;
+            for path in &unique {
+                let key = path.to_string_lossy().to_string();
+                let Some(entry) = self.shell_items.get(&key).cloned() else {
+                    continue;
+                };
+                let into_itself = entry.is_dir
+                    && matches!(
+                        &destination,
+                        DropFolder::Shell { target, .. }
+                            if target == &entry.target
+                                || target.starts_with(&format!("{}\\", entry.target))
+                    );
+                let same_folder = moving
+                    && matches!(
+                        (&destination, &current_shell_target),
+                        (DropFolder::Shell { target, .. }, Some(current)) if target == current
+                    );
+                if into_itself || same_folder {
+                    skipped += 1;
+                    continue;
+                }
+                sources.push(portable::IoLocation::Shell(entry.pidl));
+            }
+            if sources.is_empty() {
+                self.status_text = if skipped > 0 {
+                    SharedString::from("Items are already in this folder")
+                } else {
+                    SharedString::from("Nothing to drop")
+                };
+                cx.notify();
+                return;
+            }
+            let count = sources.len();
+            self.status_text = SharedString::from(if moving {
+                format!("Moving {} item(s) to {}...", count, destination_label)
+            } else {
+                format!("Copying {} item(s) to {}...", count, destination_label)
+            });
+            let destination_for_task = match &destination {
+                DropFolder::Shell { pidl, .. } => portable::IoLocation::Shell(pidl.clone()),
+                DropFolder::Local(path) => portable::IoLocation::Local(path.clone()),
+            };
+            let task = cx.background_executor().spawn(async move {
+                portable::transfer_items(&sources, &destination_for_task, moving)
+            });
+            let success = if moving {
+                format!("Moved {} item(s) to {}", count, destination_label)
+            } else {
+                format!("Copied {} item(s) to {}", count, destination_label)
+            };
+            let clear_pane = if moving {
+                Some(source_pane.unwrap_or(ActivePane::Left))
+            } else {
+                None
+            };
+            self.finish_shell_task(task, success, clear_pane, cx);
+            cx.notify();
+            return;
+        }
+
         let mut sources = Vec::with_capacity(unique.len());
         let mut skipped_same_folder = 0usize;
         for path in unique {
             if !path.exists() {
                 continue;
             }
-            let parent_is_destination = path
-                .parent()
-                .is_some_and(|parent| parent == destination.as_path());
-            let into_itself = path.is_dir() && destination.starts_with(&path);
-            match effect {
-                DragEffect::Move => {
-                    if parent_is_destination || into_itself {
-                        skipped_same_folder += 1;
-                        continue;
+            if let DropFolder::Local(destination_path) = &destination {
+                let parent_is_destination = path
+                    .parent()
+                    .is_some_and(|parent| parent == destination_path.as_path());
+                let into_itself = path.is_dir() && destination_path.starts_with(&path);
+                match effect {
+                    DragEffect::Move => {
+                        if parent_is_destination || into_itself {
+                            skipped_same_folder += 1;
+                            continue;
+                        }
                     }
-                }
-                DragEffect::Copy => {
-                    if into_itself {
-                        skipped_same_folder += 1;
-                        continue;
+                    DragEffect::Copy => {
+                        if into_itself {
+                            skipped_same_folder += 1;
+                            continue;
+                        }
                     }
                 }
             }
@@ -700,10 +894,38 @@ impl FinderView {
         }
 
         let count = sources.len();
-        let destination_label = destination
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| destination.to_string_lossy().to_string());
+        if matches!(destination, DropFolder::Shell { .. }) {
+            self.status_text = SharedString::from(if moving {
+                format!("Moving {} item(s) to {}...", count, destination_label)
+            } else {
+                format!("Copying {} item(s) to {}...", count, destination_label)
+            });
+            let io_sources: Vec<portable::IoLocation> = sources
+                .iter()
+                .cloned()
+                .map(portable::IoLocation::Local)
+                .collect();
+            let destination_for_task = match &destination {
+                DropFolder::Shell { pidl, .. } => portable::IoLocation::Shell(pidl.clone()),
+                DropFolder::Local(path) => portable::IoLocation::Local(path.clone()),
+            };
+            let task = cx.background_executor().spawn(async move {
+                portable::transfer_items(&io_sources, &destination_for_task, moving)
+            });
+            let success = if moving {
+                format!("Moved {} item(s) to {}", count, destination_label)
+            } else {
+                format!("Copied {} item(s) to {}", count, destination_label)
+            };
+            let clear_pane = if moving { source_pane } else { None };
+            self.finish_shell_task(task, success, clear_pane, cx);
+            cx.notify();
+            return;
+        }
+
+        let DropFolder::Local(destination) = destination else {
+            return;
+        };
         self.status_text = SharedString::from(match effect {
             DragEffect::Move => format!("Moving {} item(s) to {}...", count, destination_label),
             DragEffect::Copy => format!("Copying {} item(s) to {}...", count, destination_label),
@@ -802,10 +1024,19 @@ impl FinderView {
         };
         let (control, shift) = drag_modifier_keys();
         let effect = self
-            .destination_path(&target)
-            .map(|destination| self.drag_effect_for(&paths, &destination, control, shift))
+            .destination_folder(&target)
+            .map(|destination| {
+                self.drag_effect_for_folder(&paths, false, &destination, control, shift)
+            })
             .unwrap_or(DragEffect::Copy);
-        self.perform_file_drop_to_target(paths, target, effect, None, cx);
+        self.perform_file_drop_to_target(paths, false, target, effect, None, cx);
+    }
+}
+
+fn drop_folder_to_destination(folder: DropFolder) -> DropDestination {
+    match folder {
+        DropFolder::Local(path) => DropDestination::Folder(path),
+        DropFolder::Shell { target, pidl } => DropDestination::ShellFolder { target, pidl },
     }
 }
 
@@ -832,6 +1063,8 @@ type DragDone = futures::channel::oneshot::Sender<Result<NativeDragResult, Strin
 struct NativeDragJob {
     hwnd: isize,
     paths: Vec<PathBuf>,
+    shell_parent_pidl: Vec<u8>,
+    shell_pidls: Vec<Vec<u8>>,
     drag_image_png: Vec<u8>,
     done: Arc<std::sync::Mutex<Option<DragDone>>>,
 }
@@ -936,11 +1169,16 @@ fn run_pending_native_drag(hwnd: isize) {
         return;
     }
     let done = Arc::clone(&job.done);
-    let result =
-        super::ole_drag::run_drag(job.paths, job.drag_image_png).map(|outcome| NativeDragResult {
-            dropped: outcome.dropped,
-            moved: outcome.moved,
-        });
+    let result = super::ole_drag::run_drag(
+        job.paths,
+        job.shell_parent_pidl,
+        job.shell_pidls,
+        job.drag_image_png,
+    )
+    .map(|outcome| NativeDragResult {
+        dropped: outcome.dropped,
+        moved: outcome.moved,
+    });
     if let Some(sender) = done.lock().ok().and_then(|mut guard| guard.take()) {
         let _ = sender.send(result);
     }

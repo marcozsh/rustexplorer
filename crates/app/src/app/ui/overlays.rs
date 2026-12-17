@@ -449,6 +449,7 @@ impl FinderView {
         let context_x = self.context_menu.x;
         let context_y = self.context_menu.y;
         let context_in_zip = self.in_zip().is_some();
+        let context_in_shell = self.active_left_is_shell();
         let context_entry = self
             .context_menu
             .target_path
@@ -458,6 +459,7 @@ impl FinderView {
         let ctx_is_dir = context_entry.map(|entry| entry.is_dir()).unwrap_or(false);
         let ctx_is_file = ctx_has_target && !ctx_is_dir;
         let ctx_is_zip = !context_in_zip
+            && !context_in_shell
             && ctx_is_file
             && self
                 .context_menu
@@ -465,6 +467,7 @@ impl FinderView {
                 .as_deref()
                 .is_some_and(|path| archive::is_zip_path(std::path::Path::new(path)));
         let ctx_is_other_archive = !context_in_zip
+            && !context_in_shell
             && ctx_is_file
             && !ctx_is_zip
             && self
@@ -489,10 +492,11 @@ impl FinderView {
                         .any(|fav| fav.pinned && fav.path == PathBuf::from(path))
                 });
         let ctx_can_open = ctx_has_target;
-        let ctx_can_open_with = ctx_is_file && !context_in_zip;
+        let ctx_can_open_with = ctx_is_file && !context_in_zip && !context_in_shell;
         let ctx_can_new_tab = ctx_is_dir || ctx_is_zip;
-        let ctx_can_pin = ctx_is_dir && !context_in_zip && !ctx_is_pinned;
-        let ctx_can_extract = ctx_is_zip || context_in_zip || ctx_is_other_archive;
+        let ctx_can_pin = ctx_is_dir && !context_in_zip && !context_in_shell && !ctx_is_pinned;
+        let ctx_can_extract =
+            !context_in_shell && (ctx_is_zip || context_in_zip || ctx_is_other_archive);
         let ctx_extract_label = if ctx_is_other_archive {
             "📦 Extract with..."
         } else {
@@ -503,13 +507,16 @@ impl FinderView {
         let ctx_can_delete = ctx_sel_count > 0 && !context_in_zip;
         let ctx_can_rename = ctx_has_target && !context_in_zip;
         let ctx_can_create = !context_in_zip && (!ctx_has_target || ctx_is_dir);
-        let ctx_can_bulk = ctx_sel_count > 0 && !context_in_zip;
-        let ctx_can_search = !context_in_zip;
-        let ctx_can_tag = ctx_sel_count > 0 && !context_in_zip;
+        let ctx_can_new_file = ctx_can_create && !context_in_shell;
+        let ctx_can_bulk = ctx_sel_count > 0 && !context_in_zip && !context_in_shell;
+        let ctx_can_search = !context_in_zip && !context_in_shell;
+        let ctx_can_tag = ctx_sel_count > 0 && !context_in_zip && !context_in_shell;
         // En área vacía de una carpeta real también se ofrecen las propiedades de la carpeta actual.
-        let ctx_empty_folder_props =
-            !ctx_has_target && !context_in_zip && self.current_path().is_dir();
-        let ctx_can_info = ctx_has_target || ctx_empty_folder_props;
+        let ctx_empty_folder_props = !ctx_has_target
+            && !context_in_zip
+            && !context_in_shell
+            && self.active_directory_path().is_dir();
+        let ctx_can_info = ctx_has_target || ctx_empty_folder_props || context_in_shell;
 
         let any_primary = ctx_can_open
             || ctx_can_open_with
@@ -699,12 +706,14 @@ impl FinderView {
                                 cx,
                                 ContextMenuAction::NewFolder,
                             ))
-                            .child(ctx_item(
-                                "📄 New file",
-                                theme,
-                                cx,
-                                ContextMenuAction::NewFile,
-                            ))
+                            .when(ctx_can_new_file, |this| {
+                                this.child(ctx_item(
+                                    "📄 New file",
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::NewFile,
+                                ))
+                            })
                         })
                         .when(any_create && any_after_create, |this| {
                             this.child(ctx_sep(theme))
@@ -798,6 +807,7 @@ impl FinderView {
         if index >= self.favorites.len() {
             return None;
         }
+        let can_unpin = self.favorites[index].pinned;
         let viewport_size = window.viewport_size();
         let viewport_w = viewport_size.width / px(1.);
         let viewport_h = viewport_size.height / px(1.);
@@ -865,13 +875,14 @@ impl FinderView {
                             cx,
                             SidebarMenuAction::CopyPath,
                         ))
-                        .child(ctx_sep(theme))
-                        .child(sidebar_menu_item(
-                            "📌 Unpin from Quick access",
-                            theme,
-                            cx,
-                            SidebarMenuAction::Unpin,
-                        ))
+                        .when(can_unpin, |this| {
+                            this.child(ctx_sep(theme)).child(sidebar_menu_item(
+                                "\u{1F4CC} Unpin from Quick access",
+                                theme,
+                                cx,
+                                SidebarMenuAction::Unpin,
+                            ))
+                        })
                         .child(ctx_sep(theme))
                         .child(sidebar_menu_item(
                             "ℹ️ Properties",

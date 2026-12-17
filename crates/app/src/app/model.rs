@@ -79,11 +79,20 @@ impl DragEffect {
     }
 }
 
+/// Resolved drop folder: a real filesystem path or a portable shell folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DropFolder {
+    Local(PathBuf),
+    Shell { target: String, pidl: Vec<u8> },
+}
+
 /// Resolved drop location under the pointer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DropDestination {
-    /// A folder row/card, or a favorite in the sidebar.
+    /// A local folder row/card.
     Folder(PathBuf),
+    /// A folder row/card inside a portable device (MTP phone, etc.).
+    ShellFolder { target: String, pidl: Vec<u8> },
     /// Empty area of a file pane (left or right): drop into that pane's current folder.
     Pane(ActivePane),
     /// A sidebar favorite row (index into `favorites`).
@@ -98,6 +107,9 @@ pub(crate) struct FileDragState {
     pub(crate) paths: Vec<PathBuf>,
     pub(crate) label: String,
     pub(crate) source_pane: ActivePane,
+    /// True when the dragged items are portable shell entries (parsed from
+    /// `shell_items`); false when `paths` are filesystem paths.
+    pub(crate) source_shell: bool,
     /// When the drag started on an unselected item, select only it once dragging begins.
     pub(crate) select_only: Option<String>,
     pub(crate) start: gpui::Point<gpui::Pixels>,
@@ -122,9 +134,25 @@ pub(crate) struct WindowDragState {
 // ─── Tab ──────────────────────────────────────────────────────
 
 #[derive(Clone, PartialEq, Eq)]
+pub(crate) struct ShellCrumb {
+    pub(crate) title: String,
+    /// Absolute shell parsing name for this folder.
+    pub(crate) target: String,
+    /// Absolute PIDL bytes (session-local shell identifier).
+    pub(crate) pidl: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Location {
     Fs(PathBuf),
-    Zip { archive: PathBuf, inner_dir: String },
+    Zip {
+        archive: PathBuf,
+        inner_dir: String,
+    },
+    /// Virtual folder inside a portable shell device (MTP phone, etc.).
+    Shell {
+        crumbs: Vec<ShellCrumb>,
+    },
 }
 
 impl Location {
@@ -148,6 +176,10 @@ impl Location {
                         .to_string()
                 }
             }
+            Location::Shell { crumbs } => crumbs
+                .last()
+                .map(|crumb| crumb.title.clone())
+                .unwrap_or_else(|| "Portable device".to_string()),
         }
     }
 }
@@ -157,6 +189,7 @@ pub(crate) enum CrumbTarget {
     Fs(PathBuf),
     ZipRoot(PathBuf),
     ZipDir(PathBuf, String),
+    Shell(Vec<ShellCrumb>),
 }
 
 pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<(String, CrumbTarget)> {
@@ -205,6 +238,14 @@ pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<(String, CrumbTarget
                 parts.push((
                     part.to_string(),
                     CrumbTarget::ZipDir(archive.clone(), acc_inner.clone()),
+                ));
+            }
+        }
+        Location::Shell { crumbs } => {
+            for index in 0..crumbs.len() {
+                parts.push((
+                    crumbs[index].title.clone(),
+                    CrumbTarget::Shell(crumbs[..=index].to_vec()),
                 ));
             }
         }
@@ -304,6 +345,15 @@ impl Tab {
                     true
                 }
             }
+            Location::Shell { mut crumbs } => {
+                if crumbs.len() > 1 {
+                    crumbs.pop();
+                    self.navigate_to_location(Location::Shell { crumbs });
+                    true
+                } else {
+                    false
+                }
+            }
         }
     }
 
@@ -321,6 +371,10 @@ pub(crate) struct Favorite {
     pub(crate) icon: String,
     #[serde(default)]
     pub(crate) pinned: bool,
+    /// Shell parsing name for portable devices (MTP phones, etc.) that have no
+    /// filesystem path. Not persisted to pinned.json.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) shell_target: Option<String>,
 }
 
 // ─── Context Menu ─────────────────────────────────────────────
@@ -436,10 +490,18 @@ impl Default for SidebarMenuState {
 
 // ─── Operation State ──────────────────────────────────────────
 
+#[derive(Clone)]
+pub(crate) struct ShellClipItem {
+    pub(crate) target: String,
+    pub(crate) pidl: Vec<u8>,
+}
+
 pub(crate) enum OperationMode {
     None,
     Copy(Vec<PathBuf>),
     Cut(Vec<PathBuf>),
+    CopyShell(Vec<ShellClipItem>),
+    CutShell(Vec<ShellClipItem>),
 }
 
 // ─── Rename / Create / Bulk Rename ───────────────────────────

@@ -2,7 +2,74 @@ use super::super::*;
 
 impl FinderView {
     pub(crate) fn show_preview_for(&mut self, path: &str, cx: &mut Context<Self>) {
-        let p = PathBuf::from(path);
+        if self.in_shell() && self.shell_items.contains_key(path) {
+            self.show_shell_preview_for(path, cx);
+            return;
+        }
+        self.show_preview_for_local(path, path, cx);
+    }
+
+    /// Preview for a portable shell item: stream it to the local cache (or show
+    /// folder info) and then reuse the normal local-file preview pipeline.
+    fn show_shell_preview_for(&mut self, target: &str, cx: &mut Context<Self>) {
+        self.preview_visible = true;
+        self.preview_path = Some(target.to_string());
+        self.preview_image = PreviewImageState::None;
+        self.pdf_page = 0;
+        self.pdf_page_count = 0;
+        let Some(entry) = self.shell_items.get(target).cloned() else {
+            self.preview_content = Some(PreviewContent::Error(
+                "Portable item is no longer available".to_string(),
+            ));
+            cx.notify();
+            return;
+        };
+        if entry.is_dir {
+            self.preview_content = Some(PreviewContent::Directory {
+                file_count: 0,
+                total_size: 0,
+            });
+            cx.notify();
+            return;
+        }
+        self.preview_content = Some(PreviewContent::Text(
+            "Cargando archivo del dispositivo...".to_string(),
+        ));
+        let expected_path = target.to_string();
+        let task = cx
+            .background_executor()
+            .spawn(async move { portable::extract_to_cache(&entry) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if view.preview_path.as_deref() != Some(expected_path.as_str()) {
+                    return;
+                }
+                match result {
+                    Ok(local_path) => {
+                        let local = local_path.to_string_lossy().to_string();
+                        view.show_preview_for_local(&expected_path, &local, cx);
+                    }
+                    Err(error) => {
+                        view.preview_content =
+                            Some(PreviewContent::Error(format!("Portable file: {}", error)));
+                        view.preview_image = PreviewImageState::None;
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn show_preview_for_local(
+        &mut self,
+        display_path: &str,
+        local_file: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let p = PathBuf::from(local_file);
         let content = preview::generate_preview(&p);
         let image_path = match &content {
             PreviewContent::Image { path, .. } => Some(path.clone()),
@@ -13,7 +80,7 @@ impl FinderView {
             _ => None,
         };
         self.preview_content = Some(content);
-        self.preview_path = Some(path.to_string());
+        self.preview_path = Some(display_path.to_string());
         self.preview_visible = true;
         self.pdf_page = 0;
         self.pdf_page_count = 0;
@@ -24,7 +91,7 @@ impl FinderView {
         };
 
         if let Some(image_path) = image_path {
-            let expected_path = path.to_string();
+            let expected_path = display_path.to_string();
             let task = cx.background_executor().spawn(async move {
                 icons::generate_thumbnail_png(std::path::Path::new(&image_path), 720)
             });

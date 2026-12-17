@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use gpui::{
     div, img, prelude::*, px, relative, size, uniform_list, App, AppContext, Bounds, Context,
@@ -22,12 +22,16 @@ use crate::thumbs::{ThumbOutcome, ThumbnailService};
 use crate::{archive, icons, pdf};
 
 mod actions;
+mod devices;
 mod model;
+mod portable;
 mod terminals;
 mod ui;
 mod util;
 mod window_chrome;
+use devices::*;
 use model::*;
+use portable::*;
 use terminals::*;
 use util::*;
 use window_chrome::*;
@@ -105,6 +109,13 @@ pub(crate) struct FinderView {
     fs_change_counter: Arc<AtomicU64>,
     /// Last `fs_change_counter` value already reflected in the visible listings.
     fs_change_seen: u64,
+
+    // Dynamic drives / portable devices (USB, phones)
+    device_snapshot: Arc<Mutex<DeviceSnapshot>>,
+    device_version: Arc<AtomicU64>,
+    device_seen_version: u64,
+    /// Shell entries of the portable folder currently listed on the left pane.
+    shell_items: HashMap<String, ShellEntry>,
 
     // Preview
     preview_visible: bool,
@@ -236,7 +247,7 @@ impl FinderView {
                 .filter(|parent| !parent.as_os_str().is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| current_path.clone()),
-            None => current_path.clone(),
+            Some(Location::Shell { .. }) | None => current_path.clone(),
         };
         // La caché del índice es única en la carpeta de datos; solo se reutiliza si
         // fue construida para la misma raíz (CWD o carpeta pasada por argumento).
@@ -267,6 +278,8 @@ impl FinderView {
         migrate_cwd_file(&tags_path, ".rustexplorer_tags.json");
         migrate_cwd_file(&tags_path, ".finder_tags.json");
         let tag_store = TagStore::load(&tags_path).unwrap_or_default();
+
+        let device_watcher = device_watcher();
 
         let mut view = Self {
             theme: ArchDarkTheme::new(),
@@ -302,6 +315,10 @@ impl FinderView {
             _watcher: watcher,
             fs_change_counter,
             fs_change_seen: 0,
+            device_snapshot: device_watcher.snapshot,
+            device_version: device_watcher.version,
+            device_seen_version: 0,
+            shell_items: HashMap::new(),
             preview_visible: false,
             preview_width: PREVIEW_DEFAULT_WIDTH,
             preview_resizing: false,
@@ -392,6 +409,31 @@ impl FinderView {
         })
         .detach();
 
+        // Poll the device watcher and sync drives / phones into the sidebar.
+        let device_snapshot = Arc::clone(&view.device_snapshot);
+        let device_version = Arc::clone(&view.device_version);
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(250))
+                .await;
+            let current = device_version.load(Ordering::Relaxed);
+            let updated = this.update(cx, |view, cx| {
+                if view.device_seen_version == current {
+                    return;
+                }
+                view.device_seen_version = current;
+                let snapshot = device_snapshot
+                    .lock()
+                    .map(|guard| guard.clone())
+                    .unwrap_or_default();
+                view.sync_sidebar_devices(&snapshot, cx);
+            });
+            if updated.is_err() {
+                break;
+            }
+        })
+        .detach();
+
         view
     }
 
@@ -407,7 +449,30 @@ impl FinderView {
     fn in_zip(&self) -> Option<(PathBuf, String)> {
         match &self.active_tab().location {
             Location::Zip { archive, inner_dir } => Some((archive.clone(), inner_dir.clone())),
-            Location::Fs(_) => None,
+            Location::Fs(_) | Location::Shell { .. } => None,
+        }
+    }
+    pub(crate) fn in_shell(&self) -> bool {
+        matches!(self.active_tab().location, Location::Shell { .. })
+    }
+    /// True when the active operations pane is the left pane and it is a
+    /// portable-device location (the right dual pane is always filesystem).
+    pub(crate) fn active_left_is_shell(&self) -> bool {
+        self.in_shell() && !(self.dual_pane && self.active_pane == ActivePane::Right)
+    }
+    pub(crate) fn shell_crumbs(&self) -> Option<Vec<ShellCrumb>> {
+        match &self.active_tab().location {
+            Location::Shell { crumbs } => Some(crumbs.clone()),
+            _ => None,
+        }
+    }
+    /// Folder of the active pane for filesystem operations (right dual pane
+    /// uses its own folder even when the left pane is a shell/ZIP location).
+    pub(crate) fn active_directory_path(&self) -> PathBuf {
+        if self.dual_pane && self.active_pane == ActivePane::Right {
+            self.right_path.clone()
+        } else {
+            self.current_path()
         }
     }
     fn current_path(&self) -> PathBuf {
@@ -417,6 +482,7 @@ impl FinderView {
                 .parent()
                 .map(|parent| parent.to_path_buf())
                 .unwrap_or_else(|| archive.clone()),
+            Location::Shell { .. } => PathBuf::new(),
         }
     }
     fn current_selected(&self) -> &HashSet<String> {

@@ -12,6 +12,8 @@ rustexplorer-core.workspace = true
 rustexplorer-common.workspace = true
 
 gpui.workspace = true
+mimalloc = "0.1"
+raw-window-handle = "0.6"
 
 anyhow.workspace = true
 tracing.workspace = true
@@ -42,6 +44,7 @@ windows = { version = "0.61", features = [
     "Win32_System_Ole",
     "Win32_System_Registry",
     "Win32_System_SystemServices",
+    "Win32_System_Threading",
     "Win32_System_WinRT",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",

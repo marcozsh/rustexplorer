@@ -58,6 +58,41 @@ pub(crate) fn perform_caption_action(action: CaptionAction) {
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn perform_caption_action(_action: CaptionAction) {}
 
+/// Whether the given window is minimized.
+#[cfg(target_os = "windows")]
+pub(crate) fn window_is_iconic(hwnd: isize) -> bool {
+    if hwnd == 0 {
+        return false;
+    }
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsIconic(hwnd as _) != 0 }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn window_is_iconic(_hwnd: isize) -> bool {
+    false
+}
+
+/// Ask Windows to trim this process' working set (mainly cosmetic in Task
+/// Manager; called when the window is minimized so caches stay untouched).
+#[cfg(target_os = "windows")]
+pub(crate) fn trim_process_working_set() {
+    use windows::Win32::System::Memory::{
+        SetProcessWorkingSetSizeEx, SETPROCESSWORKINGSETSIZEEX_FLAGS,
+    };
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    unsafe {
+        let _ = SetProcessWorkingSetSizeEx(
+            GetCurrentProcess(),
+            usize::MAX,
+            usize::MAX,
+            SETPROCESSWORKINGSETSIZEEX_FLAGS(0),
+        );
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn trim_process_working_set() {}
+
 /// HWND of the window that currently has keyboard focus (any process).
 #[cfg(target_os = "windows")]
 pub(crate) fn foreground_window_hwnd() -> isize {

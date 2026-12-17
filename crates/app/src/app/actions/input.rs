@@ -474,6 +474,10 @@ impl FinderView {
         let key = &event.keystroke.key;
         let modifiers = &event.keystroke.modifiers;
 
+        if self.compress_dialog.is_some() {
+            return;
+        }
+
         // Rename input active
         if self.rename_state.active {
             if key == "enter" {
@@ -694,6 +698,7 @@ impl FinderView {
                 cx.notify();
             } else if self.context_menu.visible {
                 self.context_menu.visible = false;
+                self.context_menu.compress_submenu_open = false;
                 cx.notify();
             } else if self.sidebar_menu.visible {
                 self.sidebar_menu.visible = false;
@@ -885,6 +890,8 @@ impl FinderView {
         self.context_menu.y = y;
         self.context_menu.target_path = None;
         self.context_menu.target_is_dir = false;
+        self.context_menu.compress_submenu_open = false;
+        self.context_menu.compress_submenu_y = 0.0;
         cx.notify();
     }
 

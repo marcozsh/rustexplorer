@@ -1,14 +1,14 @@
 use super::*;
 pub(crate) enum ThumbState {
     Loading,
-    Ready(Arc<GpuiImage>),
+    Ready(Arc<RenderImage>),
     Failed,
 }
 
 pub(crate) enum PreviewImageState {
     None,
     Loading,
-    Ready(Arc<GpuiImage>),
+    Ready(Arc<RenderImage>),
     Failed,
 }
 
@@ -385,6 +385,7 @@ pub(crate) enum ContextMenuAction {
     OpenInNewTab,
     OpenWith,
     ExtractHere,
+    Compress(archive::CompressFormat),
     OpenTerminal(TerminalKind),
     PinToSidebar,
     UnpinFromSidebar,
@@ -446,6 +447,16 @@ pub(crate) struct ContextMenuState {
     pub(crate) y: gpui::Pixels,
     pub(crate) target_path: Option<String>,
     pub(crate) target_is_dir: bool,
+    /// Compress submenu open state and anchor Y (window coordinates).
+    pub(crate) compress_submenu_open: bool,
+    pub(crate) compress_submenu_y: f32,
+}
+
+pub(crate) struct CompressDialogState {
+    pub(crate) title: String,
+    pub(crate) detail: String,
+    pub(crate) progress: Arc<archive::CompressProgress>,
+    pub(crate) started: std::time::Instant,
 }
 
 impl Default for ContextMenuState {
@@ -456,6 +467,8 @@ impl Default for ContextMenuState {
             y: gpui::px(0.0),
             target_path: None,
             target_is_dir: false,
+            compress_submenu_open: false,
+            compress_submenu_y: 0.0,
         }
     }
 }

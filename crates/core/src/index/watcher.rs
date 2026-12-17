@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
@@ -7,6 +8,114 @@ use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{new_debouncer, DebouncedEvent, DebouncedEventKind, Debouncer};
 
 use crate::FileIndex;
+
+/// Lightweight filesystem watcher that only bumps a change counter (no
+/// in-memory recursive index). The app watches the currently visible folders
+/// non-recursively and updates the watched paths when navigating/toggling panes.
+pub struct FsChangeWatcher {
+    debouncer: Debouncer<RecommendedWatcher>,
+    watched: Vec<PathBuf>,
+}
+
+impl FsChangeWatcher {
+    pub fn new(change_counter: Arc<AtomicU64>) -> anyhow::Result<Self> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let debouncer = new_debouncer(Duration::from_millis(400), tx)?;
+        std::thread::spawn(move || {
+            for result in rx {
+                match result {
+                    Ok(events) => {
+                        if !events.is_empty() {
+                            change_counter.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    Err(error) => tracing::error!("Watcher error: {}", error),
+                }
+            }
+        });
+        Ok(Self {
+            debouncer,
+            watched: Vec::new(),
+        })
+    }
+
+    /// Start watching a single folder recursively (legacy helper).
+    pub fn watch(root: &Path, change_counter: Arc<AtomicU64>) -> anyhow::Result<Self> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut debouncer = new_debouncer(Duration::from_millis(400), tx)?;
+        debouncer.watcher().watch(root, RecursiveMode::Recursive)?;
+        std::thread::spawn(move || {
+            for result in rx {
+                match result {
+                    Ok(events) => {
+                        if !events.is_empty() {
+                            change_counter.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    Err(error) => tracing::error!("Watcher error: {}", error),
+                }
+            }
+        });
+        Ok(Self {
+            debouncer,
+            watched: vec![root.to_path_buf()],
+        })
+    }
+
+    fn path_key(path: &Path) -> String {
+        path.to_string_lossy().to_ascii_lowercase()
+    }
+
+    /// Replace the set of directly watched folders. Returns paths that could
+    /// not be watched (the app keeps a lightweight polling fallback for those).
+    pub fn set_paths(&mut self, paths: &[PathBuf]) -> Vec<PathBuf> {
+        let mut wanted: Vec<PathBuf> = Vec::new();
+        let mut wanted_keys: HashSet<String> = HashSet::new();
+        for path in paths {
+            if !path.is_dir() {
+                continue;
+            }
+            let key = Self::path_key(path);
+            if wanted_keys.insert(key) {
+                wanted.push(path.clone());
+            }
+        }
+
+        let old = std::mem::take(&mut self.watched);
+        let mut kept = Vec::new();
+        for path in old {
+            let key = Self::path_key(&path);
+            if wanted_keys.contains(&key) {
+                kept.push(path);
+            } else {
+                let _ = self.debouncer.watcher().unwatch(&path);
+            }
+        }
+
+        let mut failed = Vec::new();
+        let mut kept_keys: HashSet<String> = kept.iter().map(|p| Self::path_key(p)).collect();
+        for path in wanted {
+            let key = Self::path_key(&path);
+            if kept_keys.contains(&key) {
+                continue;
+            }
+            match self
+                .debouncer
+                .watcher()
+                .watch(&path, RecursiveMode::NonRecursive)
+            {
+                Ok(()) => {
+                    kept_keys.insert(key);
+                    kept.push(path);
+                }
+                Err(_) => failed.push(path),
+            }
+        }
+
+        self.watched = kept;
+        failed
+    }
+}
 
 /// Filesystem watcher that updates the index incrementally.
 pub struct IndexWatcher {

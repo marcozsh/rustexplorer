@@ -12,15 +12,20 @@ impl FinderView {
         path: &str,
         is_dir: bool,
         ext: &str,
-    ) -> Option<Arc<GpuiImage>> {
+    ) -> Option<Arc<RenderImage>> {
         let key = icons::icon_cache_key(path, is_dir, ext);
         if let Some(cached) = self.icon_cache.get(&key) {
             return cached.clone();
         }
         let png_bytes = icons::load_shell_icon_png(path, is_dir, ext, &key);
-        let image = png_bytes.map(|bytes| Arc::new(GpuiImage::from_bytes(ImageFormat::Png, bytes)));
+        let image = png_bytes.and_then(|bytes| icons::png_to_render_image(&bytes));
         if self.icon_cache.len() >= MAX_ICON_CACHE {
-            self.icon_cache.clear();
+            let old = std::mem::take(&mut self.icon_cache);
+            for (_, image) in old {
+                if let Some(image) = image {
+                    self.pending_drop_images.push(image);
+                }
+            }
         }
         self.icon_cache.insert(key, image.clone());
         image
@@ -29,7 +34,12 @@ impl FinderView {
     /// Drop all decoded thumbnails and invalidate in-flight requests so their
     /// results are not inserted after navigating to another folder.
     pub(crate) fn clear_thumbnail_cache(&mut self) {
-        self.thumb_cache.clear();
+        let old = std::mem::take(&mut self.thumb_cache);
+        for (_, state) in old {
+            if let ThumbState::Ready(image) = state {
+                self.pending_drop_images.push(image);
+            }
+        }
         self.thumb_order.clear();
         self.thumb_generation = self.thumb_generation.wrapping_add(1);
         self.thumb_service.cancel_pending();
@@ -47,12 +57,16 @@ impl FinderView {
             let Some(oldest) = self.thumb_order.pop_front() else {
                 break;
             };
-            self.thumb_cache.remove(&oldest);
+            if let Some(ThumbState::Ready(image)) = self.thumb_cache.remove(&oldest) {
+                self.pending_drop_images.push(image);
+            }
         }
     }
 
     fn insert_thumbnail_state(&mut self, path: String, state: ThumbState) {
-        self.thumb_cache.insert(path.clone(), state);
+        if let Some(ThumbState::Ready(old)) = self.thumb_cache.insert(path.clone(), state) {
+            self.pending_drop_images.push(old);
+        }
         self.touch_thumbnail(&path);
     }
 
@@ -60,7 +74,7 @@ impl FinderView {
         &mut self,
         path: &str,
         cx: &mut Context<Self>,
-    ) -> Option<Arc<GpuiImage>> {
+    ) -> Option<Arc<RenderImage>> {
         match self.thumb_cache.get(path) {
             Some(ThumbState::Ready(image)) => {
                 let image = image.clone();
@@ -82,14 +96,8 @@ impl FinderView {
                     return;
                 }
                 match outcome {
-                    ThumbOutcome::Ready(bytes) => {
-                        view.insert_thumbnail_state(
-                            path_owned,
-                            ThumbState::Ready(Arc::new(GpuiImage::from_bytes(
-                                ImageFormat::Png,
-                                bytes,
-                            ))),
-                        );
+                    ThumbOutcome::Ready(image) => {
+                        view.insert_thumbnail_state(path_owned, ThumbState::Ready(image));
                         cx.notify();
                     }
                     ThumbOutcome::Failed => {
@@ -352,6 +360,8 @@ impl FinderView {
                             Some(context_path.clone())
                         };
                         this.context_menu.target_is_dir = is_dir;
+                        this.context_menu.compress_submenu_open = false;
+                        this.context_menu.compress_submenu_y = 0.0;
                         cx.notify();
                         cx.stop_propagation();
                     }),
@@ -570,6 +580,8 @@ impl FinderView {
                                 Some(context_path.clone())
                             };
                             this.context_menu.target_is_dir = is_dir;
+                            this.context_menu.compress_submenu_open = false;
+                            this.context_menu.compress_submenu_y = 0.0;
                             cx.notify();
                             cx.stop_propagation();
                         }),

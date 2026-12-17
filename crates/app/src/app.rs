@@ -1,20 +1,20 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 
 use gpui::{
     div, img, prelude::*, px, relative, size, uniform_list, App, AppContext, Bounds, Context,
-    FocusHandle, Image as GpuiImage, ImageFormat, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Render, ScrollStrategy, SharedString, Styled, StyledImage, TitlebarOptions,
-    UniformListScrollHandle, Window, WindowBounds, WindowOptions,
+    FocusHandle, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, RenderImage,
+    ScrollStrategy, SharedString, Styled, StyledImage, TitlebarOptions, UniformListScrollHandle,
+    Window, WindowBounds, WindowOptions,
 };
 
 use rustexplorer_core::ops;
 use rustexplorer_core::ops::undo::UndoStack;
 use rustexplorer_core::preview::{self, PreviewContent};
 use rustexplorer_core::tags::{TagColor, TagStore};
-use rustexplorer_core::{FileIndex, IndexWatcher, SearchEngine};
+use rustexplorer_core::{FsChangeWatcher, SearchEngine};
 use serde::{Deserialize, Serialize};
 
 use crate::theme::ArchDarkTheme;
@@ -104,11 +104,14 @@ pub(crate) struct FinderView {
     favorites: Vec<Favorite>,
 
     // Watcher
-    _watcher: Option<IndexWatcher>,
-    /// Bumped by the watcher thread after applying a batch of filesystem events.
+    fs_watcher: Option<FsChangeWatcher>,
+    /// Bumped by the watcher thread after a batch of filesystem events.
     fs_change_counter: Arc<AtomicU64>,
     /// Last `fs_change_counter` value already reflected in the visible listings.
     fs_change_seen: u64,
+    /// Fallback polling stamps (directory path + modified time) for visible folders.
+    fs_poll_stamps: Vec<(PathBuf, Option<std::time::SystemTime>)>,
+    last_fs_poll: Option<std::time::Instant>,
 
     // Dynamic drives / portable devices (USB, phones)
     device_snapshot: Arc<Mutex<DeviceSnapshot>>,
@@ -135,6 +138,9 @@ pub(crate) struct FinderView {
     // Tags
     tag_store: TagStore,
 
+    // Compress progress dialog (modal while an archive is being created)
+    compress_dialog: Option<CompressDialogState>,
+
     // Bulk rename
     bulk_rename: BulkRenameState,
 
@@ -147,8 +153,11 @@ pub(crate) struct FinderView {
     right_scroll: UniformListScrollHandle,
 
     // Icons & image thumbnails
-    icon_cache: HashMap<String, Option<Arc<GpuiImage>>>,
+    icon_cache: HashMap<String, Option<Arc<RenderImage>>>,
     thumb_cache: HashMap<String, ThumbState>,
+    /// Images evicted from our caches or replaced previews whose GPU sprite
+    /// atlas tiles still need to be dropped on the next render frame.
+    pending_drop_images: Vec<Arc<RenderImage>>,
     /// LRU order (least recently used first) for `thumb_cache`.
     thumb_order: VecDeque<String>,
     /// Bumped whenever `thumb_cache` is cleared so late async results are ignored.
@@ -201,10 +210,22 @@ pub(crate) fn open_explorer_window(
         move |window, cx| {
             window.set_window_title("RustExplorer");
             window.set_app_id("RustExplorer");
-            cx.new(move |cx| FinderView::new(cx, start_path))
+            let window_hwnd = window_raw_hwnd(window);
+            cx.new(move |cx| FinderView::new(cx, start_path, window_hwnd))
         },
     )?;
     Ok(())
+}
+
+fn window_raw_hwnd(window: &Window) -> isize {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match HasWindowHandle::window_handle(&*window) {
+        Ok(handle) => match handle.as_raw() {
+            RawWindowHandle::Win32(win32) => win32.hwnd.get() as isize,
+            _ => 0,
+        },
+        Err(_) => 0,
+    }
 }
 
 /// Resuelve la ruta recibida por línea de comandos a una ubicación inicial:
@@ -236,42 +257,23 @@ fn resolve_start_location(current_dir: &std::path::Path, raw: PathBuf) -> Option
 }
 
 impl FinderView {
-    pub(crate) fn new(cx: &mut Context<Self>, start_path: Option<PathBuf>) -> Self {
+    pub(crate) fn new(
+        cx: &mut Context<Self>,
+        start_path: Option<PathBuf>,
+        window_hwnd: isize,
+    ) -> Self {
         let current_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let start_location =
             start_path.and_then(|path| resolve_start_location(&current_path, path));
-        let index_root = match &start_location {
-            Some(Location::Fs(path)) => path.clone(),
-            Some(Location::Zip { archive, .. }) => archive
-                .parent()
-                .filter(|parent| !parent.as_os_str().is_empty())
-                .map(PathBuf::from)
-                .unwrap_or_else(|| current_path.clone()),
-            Some(Location::Shell { .. }) | None => current_path.clone(),
-        };
-        // La caché del índice es única en la carpeta de datos; solo se reutiliza si
-        // fue construida para la misma raíz (CWD o carpeta pasada por argumento).
-        let index_path = get_index_path();
-        let cached_root = std::fs::read_to_string(get_index_root_path()).ok();
-        let cache_matches_root = cached_root
-            .as_deref()
-            .is_some_and(|cached| std::path::Path::new(cached.trim()) == index_root.as_path());
-        let index = if cache_matches_root && index_path.exists() {
-            match FileIndex::load(&index_path) {
-                Ok(idx) => Arc::new(RwLock::new(idx)),
-                Err(_) => Self::create_and_save_index(&index_path, &index_root),
-            }
-        } else {
-            Self::create_and_save_index(&index_path, &index_root)
-        };
+        // The visible listings are read directly from the filesystem and the
+        // search bar filters the current folder; no recursive FileIndex is
+        // needed. Building one for huge roots like the Desktop could retain
+        // hundreds of MB. A lightweight watcher observes the currently visible
+        // folders and only bumps the refresh counter.
+        remove_legacy_index_cache();
 
         let fs_change_counter = Arc::new(AtomicU64::new(0));
-        let watcher = IndexWatcher::watch_with_counter(
-            Arc::clone(&index),
-            &index_root,
-            Arc::clone(&fs_change_counter),
-        )
-        .ok();
+        let watcher = FsChangeWatcher::new(Arc::clone(&fs_change_counter)).ok();
 
         // Load tags (migra automáticamente los JSON legacy del directorio de trabajo)
         let tags_path = get_tags_path();
@@ -312,9 +314,11 @@ impl FinderView {
             rename_state: RenameState::default(),
             create_input: None,
             favorites: Self::load_favorites().unwrap_or_else(Self::default_favorites),
-            _watcher: watcher,
+            fs_watcher: watcher,
             fs_change_counter,
             fs_change_seen: 0,
+            fs_poll_stamps: Vec::new(),
+            last_fs_poll: None,
             device_snapshot: device_watcher.snapshot,
             device_version: device_watcher.version,
             device_seen_version: 0,
@@ -331,6 +335,7 @@ impl FinderView {
             pdf_page_count: 0,
             undo_stack: UndoStack::default(),
             tag_store,
+            compress_dialog: None,
             bulk_rename: BulkRenameState::default(),
             content_search: ContentSearchState::default(),
             left_scroll: UniformListScrollHandle::new(),
@@ -338,6 +343,7 @@ impl FinderView {
             right_scroll: UniformListScrollHandle::new(),
             icon_cache: HashMap::new(),
             thumb_cache: HashMap::new(),
+            pending_drop_images: Vec::new(),
             thumb_order: VecDeque::new(),
             thumb_generation: 0,
             thumb_service: ThumbnailService::new(),
@@ -361,6 +367,29 @@ impl FinderView {
         };
 
         view.update_directory_listing();
+        view.sync_fs_change_watcher();
+
+        // Trim the working set once when the window gets minimized; this does not
+        // touch our caches (only releases idle OS working-set pages).
+        if window_hwnd != 0 {
+            cx.spawn(async move |this, cx| {
+                let mut was_iconic = false;
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(500))
+                        .await;
+                    let iconic = window_is_iconic(window_hwnd);
+                    if iconic && !was_iconic {
+                        trim_process_working_set();
+                    }
+                    was_iconic = iconic;
+                    if this.update(cx, |_, _| {}).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
 
         // Blink the search caret at a low frequency without continuous rendering.
         cx.spawn(async move |this, cx| loop {
@@ -379,16 +408,19 @@ impl FinderView {
         })
         .detach();
 
-        // Poll the watcher's change counter and refresh the visible listings on
-        // its own, so creates/deletes/renames (from this app or other programs)
-        // show up without requiring another interaction.
-        let fs_change_counter = Arc::clone(&view.fs_change_counter);
+        // Keep the watcher pointed at the visible folders, poll a lightweight
+        // fallback (directory modified times), and refresh the visible listings
+        // when external changes arrive.
         cx.spawn(async move |this, cx| loop {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(250))
                 .await;
-            let current = fs_change_counter.load(Ordering::Relaxed);
             let updated = this.update(cx, |view, cx| {
+                view.sync_fs_change_watcher();
+                if view.poll_fs_watch_fallback() {
+                    view.fs_change_counter.fetch_add(1, Ordering::Relaxed);
+                }
+                let current = view.fs_change_counter.load(Ordering::Relaxed);
                 if view.fs_change_seen == current {
                     return;
                 }
@@ -435,6 +467,64 @@ impl FinderView {
         .detach();
 
         view
+    }
+
+    fn active_fs_watch_dirs(&self) -> Vec<PathBuf> {
+        let mut dirs = Vec::new();
+        match &self.active_tab().location {
+            Location::Fs(path) if path.is_dir() => dirs.push(path.clone()),
+            Location::Zip { archive, .. } => {
+                if let Some(parent) = archive.parent() {
+                    if !parent.as_os_str().is_empty() && parent.is_dir() {
+                        dirs.push(parent.to_path_buf());
+                    }
+                }
+            }
+            Location::Fs(_) | Location::Shell { .. } => {}
+        }
+        if self.dual_pane && self.right_path.is_dir() {
+            dirs.push(self.right_path.clone());
+        }
+        dirs
+    }
+
+    fn sync_fs_change_watcher(&mut self) {
+        let dirs = self.active_fs_watch_dirs();
+        if let Some(watcher) = self.fs_watcher.as_mut() {
+            let failed = watcher.set_paths(&dirs);
+            if !failed.is_empty() {
+                tracing::debug!("Could not watch folders: {:?}", failed);
+            }
+        }
+    }
+
+    /// Lightweight fallback for filesystems where notify fails: compare each
+    /// visible folder's modified timestamp once per second.
+    fn poll_fs_watch_fallback(&mut self) -> bool {
+        const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(1000);
+        let now = std::time::Instant::now();
+        if let Some(last) = self.last_fs_poll {
+            if now.duration_since(last) < POLL_INTERVAL {
+                return false;
+            }
+        }
+        self.last_fs_poll = Some(now);
+        let dirs = self.active_fs_watch_dirs();
+        let mut changed = false;
+        let mut next_stamps = Vec::with_capacity(dirs.len());
+        for dir in dirs {
+            let modified = std::fs::metadata(&dir)
+                .and_then(|meta| meta.modified())
+                .ok();
+            if let Some((_, previous)) = self.fs_poll_stamps.iter().find(|(path, _)| path == &dir) {
+                if previous != &modified {
+                    changed = true;
+                }
+            }
+            next_stamps.push((dir, modified));
+        }
+        self.fs_poll_stamps = next_stamps;
+        changed
     }
 
     fn active_tab(&self) -> &Tab {

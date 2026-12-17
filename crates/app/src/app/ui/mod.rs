@@ -13,6 +13,13 @@ impl Render for FinderView {
         self.saved_left_grid_scroll = self.left_grid_scroll.0.borrow().base_handle.offset();
         self.saved_right_scroll = self.right_scroll.0.borrow().base_handle.offset();
 
+        // Release GPU sprite-atlas tiles for images evicted from our caches or
+        // replaced previews. Their CPU buffers are freed when the Arcs drop.
+        let pending_drop_images = std::mem::take(&mut self.pending_drop_images);
+        for image in pending_drop_images {
+            let _ = window.drop_image(image);
+        }
+
         let theme = self.theme;
         let total = self.cached_results.len();
         let selected = self.current_selected().len();

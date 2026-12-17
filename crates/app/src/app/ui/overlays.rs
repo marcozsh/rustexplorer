@@ -497,6 +497,13 @@ impl FinderView {
         let ctx_can_pin = ctx_is_dir && !context_in_zip && !context_in_shell && !ctx_is_pinned;
         let ctx_can_extract =
             !context_in_shell && (ctx_is_zip || context_in_zip || ctx_is_other_archive);
+        let compress_formats = archive::available_compress_formats();
+        let ctx_can_compress = self.active_pane == ActivePane::Left
+            && ctx_sel_count > 0
+            && !context_in_zip
+            && !context_in_shell
+            && !compress_formats.is_empty()
+            && self.active_directory_path().is_dir();
         let ctx_extract_label = if ctx_is_other_archive {
             "📦 Extract with..."
         } else {
@@ -523,7 +530,8 @@ impl FinderView {
             || ctx_can_new_tab
             || ctx_can_pin
             || ctx_is_pinned
-            || ctx_can_extract;
+            || ctx_can_extract
+            || ctx_can_compress;
         let any_edit = ctx_can_copy || ctx_can_paste;
         let any_modify = ctx_can_delete || ctx_can_rename;
         let any_create = ctx_can_create;
@@ -553,6 +561,20 @@ impl FinderView {
         let menu_y_f = (context_y / px(1.)).clamp(8.0, (viewport_h - 472.0).max(8.0));
         let menu_x = px(menu_x_f);
         let menu_y = px(menu_y_f);
+        let show_compress_submenu = ctx_can_compress && self.context_menu.compress_submenu_open;
+        let submenu_width = 160.0f32;
+        let submenu_height = compress_formats.len() as f32 * 31.0 + 16.0;
+        let submenu_x_f = if menu_x_f + 222.0 + submenu_width + 8.0 <= viewport_w {
+            menu_x_f + 222.0
+        } else {
+            (menu_x_f - submenu_width - 2.0).max(8.0)
+        };
+        let anchor_y = if self.context_menu.compress_submenu_y > 0.0 {
+            self.context_menu.compress_submenu_y
+        } else {
+            menu_y_f + 150.0
+        };
+        let submenu_y_f = anchor_y.clamp(8.0, (viewport_h - submenu_height - 8.0).max(8.0));
         Some(
             div()
                 .absolute()
@@ -562,10 +584,63 @@ impl FinderView {
                 .bottom_0()
                 .id("context-menu-overlay")
                 .occlude()
+                .on_mouse_move(
+                    cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
+                        if !this.context_menu.compress_submenu_open {
+                            return;
+                        }
+                        let x = event.position.x / px(1.);
+                        let y = event.position.y / px(1.);
+                        let viewport = window.viewport_size();
+                        let vw = viewport.width / px(1.);
+                        let vh = viewport.height / px(1.);
+                        let menu_x =
+                            (this.context_menu.x / px(1.)).clamp(8.0, (vw - 228.0).max(8.0));
+                        let menu_y =
+                            (this.context_menu.y / px(1.)).clamp(8.0, (vh - 472.0).max(8.0));
+                        let anchor_y = if this.context_menu.compress_submenu_y > 0.0 {
+                            this.context_menu.compress_submenu_y
+                        } else {
+                            menu_y + 150.0
+                        };
+                        let formats_len = archive::available_compress_formats().len() as f32;
+                        let submenu_width = 160.0f32;
+                        let submenu_height = formats_len * 31.0 + 16.0;
+                        let submenu_x = if menu_x + 222.0 + submenu_width + 8.0 <= vw {
+                            menu_x + 222.0
+                        } else {
+                            (menu_x - submenu_width - 2.0).max(8.0)
+                        };
+                        let submenu_y = anchor_y.clamp(8.0, (vh - submenu_height - 8.0).max(8.0));
+                        let over_compress_item = x >= menu_x
+                            && x <= menu_x + 220.0
+                            && y >= anchor_y - 18.0
+                            && y <= anchor_y + 18.0;
+                        let over_submenu = x >= submenu_x
+                            && x <= submenu_x + submenu_width
+                            && y >= submenu_y
+                            && y <= submenu_y + submenu_height;
+                        let (gap_left, gap_right) = if submenu_x >= menu_x {
+                            (menu_x + 220.0, submenu_x)
+                        } else {
+                            (submenu_x + submenu_width, menu_x)
+                        };
+                        let over_bridge = x >= gap_left.min(gap_right)
+                            && x <= gap_left.max(gap_right)
+                            && y >= anchor_y - 18.0
+                            && y <= anchor_y + 18.0;
+                        if !over_compress_item && !over_submenu && !over_bridge {
+                            this.context_menu.compress_submenu_open = false;
+                            this.context_menu.compress_submenu_y = 0.0;
+                            cx.notify();
+                        }
+                    }),
+                )
                 .on_mouse_down(
                     gpui::MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
                         this.context_menu.visible = false;
+                        this.context_menu.compress_submenu_open = false;
                         cx.notify();
                     }),
                 )
@@ -573,6 +648,7 @@ impl FinderView {
                     gpui::MouseButton::Right,
                     cx.listener(|this, _, _, cx| {
                         this.context_menu.visible = false;
+                        this.context_menu.compress_submenu_open = false;
                         cx.notify();
                     }),
                 )
@@ -641,6 +717,14 @@ impl FinderView {
                                     theme,
                                     cx,
                                     ContextMenuAction::ExtractHere,
+                                ))
+                            })
+                            .when(ctx_can_compress, |this| {
+                                this.child(ctx_submenu_item(
+                                    "\u{1F4E6} Compress",
+                                    theme,
+                                    cx,
+                                    self.context_menu.compress_submenu_open,
                                 ))
                             })
                         })
@@ -789,6 +873,38 @@ impl FinderView {
                             ))
                         }),
                 )
+                .when(show_compress_submenu, |this| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .top(px(submenu_y_f))
+                            .left(px(submenu_x_f))
+                            .id("context-compress-submenu")
+                            .w(px(submenu_width))
+                            .bg(theme.bg_overlay)
+                            .border_1()
+                            .border_color(theme.border_light)
+                            .rounded(px(8.))
+                            .shadow_lg()
+                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                cx.stop_propagation();
+                            })
+                            .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
+                                cx.stop_propagation();
+                            })
+                            .flex()
+                            .flex_col()
+                            .py_1()
+                            .children(compress_formats.iter().map(|format| {
+                                ctx_item(
+                                    format.label(),
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::Compress(*format),
+                                )
+                            })),
+                    )
+                })
                 .into_any_element(),
         )
     }
@@ -1059,6 +1175,98 @@ impl FinderView {
                                             cx.notify();
                                         }),
                                     )),
+                            ),
+                    )
+                    .into_any_element(),
+            );
+        }
+
+        if let Some(dialog) = self.compress_dialog.as_ref() {
+            let title = dialog.title.clone();
+            let detail = dialog.detail.clone();
+            let percent = dialog.progress.percent();
+            let elapsed = dialog.started.elapsed().as_secs_f32();
+            let track_width = 360.0f32;
+            let (fill_element, percent_text): (gpui::AnyElement, String) =
+                if let Some(percent) = percent {
+                    (
+                        div()
+                            .h_full()
+                            .w(relative(percent.clamp(0.0, 1.0)))
+                            .bg(theme.accent)
+                            .rounded(px(4.))
+                            .into_any_element(),
+                        format!("{}%", (percent * 100.0).round() as u32),
+                    )
+                } else {
+                    let segment_fraction = 0.30f32;
+                    let phase = ((elapsed * 0.9) % 1.0) * 2.0;
+                    let triangle = if phase <= 1.0 { phase } else { 2.0 - phase };
+                    let left =
+                        (triangle * (1.0 - segment_fraction) * track_width).clamp(0.0, track_width);
+                    (
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(px(left))
+                            .h_full()
+                            .w(px(track_width * segment_fraction))
+                            .bg(theme.accent)
+                            .rounded(px(4.))
+                            .into_any_element(),
+                        "Working...".to_string(),
+                    )
+                };
+            out.push(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .occlude()
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
+                    .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .w(px(420.))
+                            .bg(theme.bg_secondary)
+                            .border_1()
+                            .border_color(theme.border_accent)
+                            .rounded(px(6.))
+                            .p_4()
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .child(div().text_sm().text_color(theme.text_primary).child(title))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_secondary)
+                                    .child(detail),
+                            )
+                            .child(
+                                div()
+                                    .w(px(track_width))
+                                    .h(px(10.))
+                                    .relative()
+                                    .rounded(px(5.))
+                                    .bg(theme.bg_tertiary)
+                                    .overflow_hidden()
+                                    .child(fill_element),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_secondary)
+                                    .child(percent_text),
                             ),
                     )
                     .into_any_element(),

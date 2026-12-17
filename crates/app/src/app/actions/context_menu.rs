@@ -7,6 +7,7 @@ impl FinderView {
         cx: &mut Context<Self>,
     ) {
         self.context_menu.visible = false;
+        self.context_menu.compress_submenu_open = false;
         match action {
             ContextMenuAction::Open => {
                 if let Some(path) = self.context_menu.target_path.clone() {
@@ -71,6 +72,7 @@ impl FinderView {
                 }
             }
             ContextMenuAction::ExtractHere => self.extract_target(cx),
+            ContextMenuAction::Compress(format) => self.compress_selection(format, cx),
             ContextMenuAction::OpenTerminal(kind) => match self.terminal_directory() {
                 Some(dir) => match launch_terminal(kind, &dir) {
                     Ok(()) => {

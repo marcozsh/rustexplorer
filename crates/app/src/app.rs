@@ -138,6 +138,9 @@ pub(crate) struct FinderView {
     // Tags
     tag_store: TagStore,
 
+    // Compress progress dialog (modal while an archive is being created)
+    compress_dialog: Option<CompressDialogState>,
+
     // Bulk rename
     bulk_rename: BulkRenameState,
 
@@ -332,6 +335,7 @@ impl FinderView {
             pdf_page_count: 0,
             undo_stack: UndoStack::default(),
             tag_store,
+            compress_dialog: None,
             bulk_rename: BulkRenameState::default(),
             content_search: ContentSearchState::default(),
             left_scroll: UniformListScrollHandle::new(),

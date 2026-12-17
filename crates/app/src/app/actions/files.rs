@@ -584,6 +584,114 @@ impl FinderView {
         cx.notify();
     }
 
+    pub(crate) fn compress_selection(
+        &mut self,
+        format: archive::CompressFormat,
+        cx: &mut Context<Self>,
+    ) {
+        if self.compress_dialog.is_some() {
+            self.status_text = SharedString::from("A compression is already in progress");
+            cx.notify();
+            return;
+        }
+        if self.active_left_is_shell() {
+            self.status_text = SharedString::from("Compress is not available on portable devices");
+            cx.notify();
+            return;
+        }
+        if self.in_zip().is_some() {
+            self.status_text = SharedString::from("Compress is not available inside a ZIP archive");
+            cx.notify();
+            return;
+        }
+        if self.dual_pane && self.active_pane == ActivePane::Right {
+            self.status_text = SharedString::from("Select items in the left pane to compress");
+            cx.notify();
+            return;
+        }
+        let sources: Vec<PathBuf> = self.current_selected().iter().map(PathBuf::from).collect();
+        let sources: Vec<PathBuf> = sources.into_iter().filter(|path| path.exists()).collect();
+        if sources.is_empty() {
+            self.status_text = SharedString::from("Select one or more items to compress");
+            cx.notify();
+            return;
+        }
+        let destination = self.current_path();
+        if !destination.is_dir() {
+            self.status_text = SharedString::from("Current folder is not available");
+            cx.notify();
+            return;
+        }
+        let count = sources.len();
+        let format_label = format.label();
+        self.status_text = SharedString::from(format!(
+            "Compressing {} item(s) as {}...",
+            count, format_label
+        ));
+        let progress = Arc::new(archive::CompressProgress::new());
+        self.compress_dialog = Some(CompressDialogState {
+            title: format!("Compressing {} item(s) as {}", count, format_label),
+            detail: "Please wait...".to_string(),
+            progress: Arc::clone(&progress),
+            started: std::time::Instant::now(),
+        });
+
+        let task_progress = Arc::clone(&progress);
+        let task = cx.background_executor().spawn(async move {
+            archive::compress_paths_with_progress(&sources, &destination, format, &task_progress)
+        });
+
+        // Keep the progress dialog animating/refreshing while compression runs.
+        let poll_progress = Arc::clone(&progress);
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(50))
+                .await;
+            let updated = this.update(cx, |view, cx| {
+                let active = view
+                    .compress_dialog
+                    .as_ref()
+                    .is_some_and(|dialog| Arc::ptr_eq(&dialog.progress, &poll_progress));
+                if active {
+                    cx.notify();
+                }
+                active
+            });
+            if !matches!(updated, Ok(true)) {
+                break;
+            }
+        })
+        .detach();
+
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.compress_dialog = None;
+                match result {
+                    Ok(path) => {
+                        let name = path
+                            .file_name()
+                            .map(|name| name.to_string_lossy().to_string())
+                            .unwrap_or_else(|| path.to_string_lossy().to_string());
+                        view.status_text = SharedString::from(format!("Compressed to {}", name));
+                        view.update_directory_listing();
+                        if view.dual_pane {
+                            view.update_right_listing();
+                        }
+                        view.reveal_created_entry(&path, cx);
+                    }
+                    Err(error) => {
+                        view.status_text =
+                            SharedString::from(format!("Compress failed: {}", error));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn extract_with_external_program(
         &mut self,
         archive_path: PathBuf,

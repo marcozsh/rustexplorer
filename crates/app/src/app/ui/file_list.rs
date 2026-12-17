@@ -360,6 +360,8 @@ impl FinderView {
                             Some(context_path.clone())
                         };
                         this.context_menu.target_is_dir = is_dir;
+                        this.context_menu.compress_submenu_open = false;
+                        this.context_menu.compress_submenu_y = 0.0;
                         cx.notify();
                         cx.stop_propagation();
                     }),
@@ -578,6 +580,8 @@ impl FinderView {
                                 Some(context_path.clone())
                             };
                             this.context_menu.target_is_dir = is_dir;
+                            this.context_menu.compress_submenu_open = false;
+                            this.context_menu.compress_submenu_y = 0.0;
                             cx.notify();
                             cx.stop_propagation();
                         }),

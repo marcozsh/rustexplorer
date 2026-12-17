@@ -419,6 +419,47 @@ pub(crate) fn ctx_item(
         }))
 }
 
+/// Context-menu row that opens a submenu (e.g. Compress formats) on hover/click.
+pub(crate) fn ctx_submenu_item(
+    label: &str,
+    theme: &ArchDarkTheme,
+    cx: &mut Context<FinderView>,
+    open: bool,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .px_3()
+        .py(px(6.))
+        .flex()
+        .items_center()
+        .justify_between()
+        .hover(|s| s.bg(theme.accent_dim).text_color(theme.text_primary))
+        .text_color(theme.text_primary)
+        .text_sm()
+        .cursor_pointer()
+        .rounded(px(4.))
+        .mx(px(4.))
+        .when(open, |this| this.bg(theme.accent_dim))
+        .child(label.to_string())
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.text_secondary)
+                .child("\u{25B8}"),
+        )
+        .id(gpui::ElementId::Name(format!("ctx_{}", label).into()))
+        .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+            if !this.context_menu.compress_submenu_open {
+                this.context_menu.compress_submenu_open = true;
+                this.context_menu.compress_submenu_y = event.position.y / px(1.);
+                cx.notify();
+            }
+        }))
+        .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+            this.context_menu.compress_submenu_open = true;
+            cx.notify();
+        }))
+}
+
 pub(crate) fn ctx_item_red(
     label: &str,
     theme: &ArchDarkTheme,

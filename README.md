@@ -1,322 +1,312 @@
-# RustExplorer
-
 <p align="center">
-  <img src="crates/app/assets/app_icon.png" alt="RustExplorer icon" width="160" />
-</p>
-
-Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GPUI](https://github.com/zed-industries/zed) (el framework de UI de Zed).
-
-![Rust](https://img.shields.io/badge/Rust-2021-orange)
-![GPUI](https://img.shields.io/badge/UI-GPUI%200.2-blue)
-
-## Capturas
-
-<p align="center">
-  <img src="docs/screenshots/details-preview.png" alt="RustExplorer en vista de detalles con el panel de vista previa abierto" width="100%">
+  <strong>English</strong> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/grid-view.png" alt="RustExplorer en vista de cuadrícula con miniaturas de imágenes" width="100%">
+  <img src="crates/app/assets/app_icon.png" alt="RustExplorer icon" width="132">
+</p>
+
+<h1 align="center">RustExplorer</h1>
+
+<p align="center">
+  <strong>Your files, at native speed.</strong><br>
+  A desktop file manager for Windows, written in Rust with GPUI.<br>
+  Fast, lightweight, and packed with the tools Windows Explorer doesn't have.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/dual-pane.png" alt="RustExplorer con el doble panel activo: fotos en cuadrícula a la izquierda y carpeta de diseño a la derecha" width="100%">
+  <a href="https://github.com/marcozsh/rustexplorer/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/marcozsh/rustexplorer?label=release&color=e63946"></a>
+  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-0078D4">
+  <img alt="Rust 2021" src="https://img.shields.io/badge/Rust-2021-orange">
+  <img alt="GPUI 0.2" src="https://img.shields.io/badge/UI-GPUI%200.2-blue">
+  <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-green">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/compress-menu.png" alt="Menú contextual de RustExplorer con el submenú Compress y los formatos disponibles" width="100%">
+  <a href="#download">Download</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#comparison">Comparison</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a> ·
+  <a href="#building-from-source">Build</a>
 </p>
 
-## ¿Por qué RustExplorer?
+---
 
-### Características destacadas
+## Why RustExplorer?
 
-- **Ligero y rápido de verdad**: solo renderiza las filas visibles, no construye un índice recursivo de todo el árbol al arrancar y libera las texturas/recursos de imágenes que ya no se ven. En nuestras mediciones con un Escritorio grande (~814.000 entradas), RustExplorer se mantuvo alrededor de **80 MB** de memoria de trabajo frente a unos **167 MB** del Explorador de Windows en la misma pantalla; al minimizar recorta aún más el working set.
-- **Doble panel integrado**: dos paneles independientes (`Ctrl+D`) para copiar, mover y arrastrar archivos de una carpeta a otra sin abrir dos ventanas.
-- **Compresión sin salir de la app**: menú **Compress** con submenú que detecta qué herramientas hay instaladas y ofrece **ZIP** (integrado), **7Z** (7-Zip), **RAR** (WinRAR) y **TAR / TAR.GZ** (tar de Windows). Muestra un popup modal con barra de progreso (porcentaje real en ZIP/7Z) y ejecuta las herramientas externas sin abrir ventanas de consola.
-- **Teléfonos MTP integrados**: detecta teléfonos y almacenamientos USB al conectarlos y permite navegarlos dentro de la app, abrir y previsualizar archivos, crear carpetas, renombrar, eliminar, copiar/cortar/pegar y arrastrar y soltar entre PC y teléfono.
-- **Vista previa Quick Look (`Space`)**: imágenes, PDF con paginación, texto y metadatos de carpetas/binarios sin abrir otra aplicación; panel redimensionable.
-- **Productividad**: pestañas, historial atrás/adelante/subir, barra de direcciones editable (clic para escribir o copiar la ruta; `Ctrl+L` / `Alt+D`), búsqueda difusa con filtros (`ext:`, `size:`, `type:`), búsqueda de contenido, orden persistente, renombrado masivo, etiquetas de color persistentes, copias con nombres únicos y deshacer/rehacer básico.
-- **ZIP como carpeta virtual**: entra en archivos `.zip` como si fueran carpetas, navega subcarpetas y extrae todo o solo una selección, con protección contra rutas inseguras.
-- **Drag & drop completo**: dentro de la app, entre paneles, hacia favoritos de la barra lateral, hacia/desde el Explorador y otros programas (OLE nativo), y entre PC y teléfono.
-- **Interfaz GPU moderna y coherente**: temas **oscuro** y **claro** (o **System** para seguir el tema de Windows), fuentes e iconos de Windows 11, lista y cuadrícula virtualizadas.
-- **Código abierto (MIT)** en Rust + GPUI: ligero, auditable y fácil de extender.
+RustExplorer is a fast, native alternative to Windows Explorer for people who want more control over their files without installing plugins, creating accounts, or waiting for a bloated window to open.
 
-### RustExplorer vs. Explorador de Windows
+- **Actually lightweight** — only visible rows are rendered, no recursive index is built at startup, and caches stay bounded. On a large Desktop test it held steady around **~27 MB RAM**, compared with **~146 MB** for Windows Explorer in the same test. Images that scroll off screen release their GPU resources too.
+- **Native dual pane** — two independent panes (`Ctrl+D`) with their own navigation and selection. Copy, move, and drag files between folders without opening a second window.
+- **Built-in Compress** — ZIP is integrated; 7Z, RAR, TAR, and TAR.GZ are available when the corresponding tool is installed. A modal progress popup shows progress and external tools run without console windows.
+- **Phones and USB** — detects phones and MTP storage as they are connected and browses them inside the app: preview, copy, move, rename, delete, create folders, and drag and drop between PC and phone.
+- **Quick Look with Space** — resizeable preview panel for images, paginated PDFs, text, folder details, and file metadata.
+- **Navigation and organization** — tabs, history, editable address bar, fuzzy search with `ext:`, `size:`, and `type:` filters, content search, color tags, bulk rename, unique copy names, and basic undo/redo.
+- **Full drag & drop** — inside the app, between panes, onto sidebar favorites, to and from other applications through native OLE drag & drop, and between PC and phone.
+- **Native GPU interface** — frameless window on GPUI with Windows 11 fonts and icons, **Light / Dark / System** themes, Details and Large icons views, `Ctrl+wheel` zoom, and a Settings tab for theme and start folder.
+- **Portable or installed** — run the single executable with no installation, or use the optional per-user installer with shortcuts, Explorer integration, and a clean uninstaller.
+- **Open source (MIT)** — written in Rust, easy to inspect, audit, and extend.
 
-| Capacidad | RustExplorer | Explorador de Windows |
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/details-preview.png" alt="RustExplorer in details view with the preview panel showing sunrise.jpg" width="100%">
+</p>
+<p align="center"><sub><strong>Details view + Quick Look</strong> — preview images, PDFs, text, and metadata without opening another app.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/grid-view.png" alt="RustExplorer in large icons view with image thumbnails" width="100%">
+</p>
+<p align="center"><sub><strong>Large icons</strong> — browse folders with thumbnails and clean cards.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/dual-pane.png" alt="RustExplorer with dual pane: photos in the grid on the left and design files on the right" width="100%">
+</p>
+<p align="center"><sub><strong>Dual pane</strong> — two independent folders side by side.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/compress-menu.png" alt="RustExplorer context menu with Compress submenu showing ZIP, 7Z, RAR, TAR, and TAR.GZ" width="100%">
+</p>
+<p align="center"><sub><strong>Built-in Compress</strong> — ZIP, 7Z, RAR, TAR, and TAR.GZ with progress.</sub></p>
+
+## Features
+
+### Lightweight by design
+Only the visible rows are rendered. RustExplorer reads folders directly from disk, watches the currently visible folders for external changes, keeps icon and thumbnail caches bounded, and releases GPU resources for images that leave the screen. When minimized, the process working set is trimmed further.
+
+### Dual pane
+Open a second pane with `Ctrl+D`. Each side has its own tabs, history, breadcrumb, search, sort, and selection. Copy, move, or drag between panes without opening another window.
+
+### Compression and archives
+- **Compress** from the context menu with ZIP, 7Z, RAR, TAR, or TAR.GZ depending on the tools installed.
+- Modal progress popup: real percentage for ZIP and 7Z, indeterminate animation for RAR/TAR/TAR.GZ.
+- External tools run hidden — no console windows.
+- Browse `.zip` files as virtual folders, extract all or only the selected entries, and open files from inside an archive. Unsafe paths are rejected.
+
+### Phones, USB drives, and the shell
+Connected drives appear automatically with capacity bars. MTP phones appear as portable devices and can be browsed, searched, previewed, and modified inside RustExplorer: create folders, rename, delete, copy/cut/paste, and drag and drop in both directions between PC and phone.
+
+### Quick Look and preview
+Press `Space` or `Ctrl+P` to toggle the preview panel. It supports images, paginated PDFs, text, directories, binary information, and errors, updates with the selection, and can be resized by dragging its edge.
+
+### Navigation, search, and organization
+- Tabs with middle-click open/close, history back/forward/up, and an editable address bar (`Ctrl+L` or `Alt+D`).
+- Search the current folder with fuzzy matching and filters: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
+- Content search, bulk rename, color tags, and unique `name - Copy.ext` names when copying in the same folder.
+- Sort by Name, Type, Modified date, or Size, ascending or descending.
+- Favorites and drives in the sidebar: pin folders from the context menu, drag them to reorder or pin at borders, and drop files onto a favorite to move/copy them there.
+
+### Explorer integration
+- **Open in RustExplorer** in folder and folder-background context menus.
+- Optional default folder handler in the installer; previous registry values are restored on uninstall.
+- Native OLE drag & drop to and from Explorer, browsers (including `<input type="file">`), editors, and other apps.
+- Open files with the system default app or **Open with…**; native Properties dialog with `Alt+Enter`.
+
+## Comparison
+
+| Capability | RustExplorer | Windows Explorer |
 | --- | --- | --- |
-| Consumo de memoria (Escritorio grande, medición propia) | ~80 MB estables | ~167 MB en la misma prueba |
-| Doble panel nativo | Sí (`Ctrl+D`) | No integrado (requiere dos ventanas) |
-| Compresión integrada con detección de herramientas | ZIP, 7Z, RAR, TAR, TAR.GZ + progreso | Principalmente ZIP y formatos según versión; RAR requiere WinRAR |
-| Teléfono MTP | Navegación, escritura y drag & drop dentro de la app | Integración básica del sistema |
-| Etiquetas de color visuales | Sí, persistentes | No nativo para archivos |
-| Renombrado masivo y búsqueda de contenido | Integrados | Requiere extensión o PowerShell |
-| Vista previa con `Space` + PDF paginado | Integrada | Panel de vista previa más limitado / PDF sin paginación integrada |
-| Zip explorable con extracción selectiva | Sí | Sí |
-| Interfaz GPU y temas oscuro/claro/sistema | Sí | Sí (tema oscuro/claro, según versión) |
-| Código abierto y extensible | MIT | Propietario |
+| Memory usage (Desktop, own measurement) | **~27 MB stable** | ~146 MB in the same test |
+| Native dual pane | Yes (`Ctrl+D`) | Not built in (requires two windows) |
+| Built-in compression | ZIP, 7Z, RAR, TAR, TAR.GZ with progress | Mostly ZIP; RAR requires WinRAR |
+| MTP phone support | Browsing, writing, and drag & drop inside the app | Basic system integration |
+| Visual color tags | Yes, persistent | Not native for files |
+| Bulk rename and content search | Built in | Requires an extension or PowerShell |
+| Space preview + paginated PDF | Built in | More limited preview pane |
+| Browsable ZIP with selective extraction | Yes | Yes |
+| GPU interface and themes | Yes (Light / Dark / System) | Yes (version dependent) |
+| Open source and extensible | MIT | Proprietary |
 
-> El Explorador de Windows sigue teniendo ventajas en integración profunda con el sistema (búsqueda indexada global, cuentas de nube, accesos de red, compartición y configuración de Windows). RustExplorer está enfocado en **navegación diaria rápida, control y ligereza**, no en reemplazar todos los servicios del sistema.
+## Download
 
-## Características
+RustExplorer runs on **Windows 11 (x64)**. There are no accounts, no telemetry, and no background services.
 
-- **Interfaz rápida y virtualizada** con listas virtualizadas (`uniform_list`): solo se renderizan las filas visibles.
-- **Barra superior estilo Windows Explorer**:
-  - Ventana sin barra de título nativa: la fila de pestañas actúa como barra de título personalizada, con zona arrastrable (doble clic para maximizar/restaurar; al soltar en el borde superior se maximiza y en los bordes izquierdo/derecho se acopla a media pantalla) y botones minimizar, maximizar/restaurar y cerrar integrados a la derecha.
-  - Fila de pestañas con icono de carpeta, cierre individual y botón `+` para nueva pestaña.
-  - Fila de navegación con atrás, adelante, subir y actualizar, barra de dirección editable y buscador con lupa. Al hacer clic en cualquier parte de la barra (o con `Ctrl+L` / `Alt+D`) el breadcrumb se convierte en un campo de texto con la ruta completa seleccionada en rojo; un clic posterior dentro del texto coloca el cursor (que parpadea) y arrastrar con el mouse selecciona solo un tramo. Las teclas `←`/`→`/`Home`/`End` mueven el cursor (con `Shift` amplían la selección; `Ctrl+←`/`Ctrl+→` saltan por palabras), `Backspace`/`Delete` borran la selección o un carácter, `Ctrl+A` selecciona todo, `Ctrl+C` copia la selección o la ruta completa, `Ctrl+X` corta y `Ctrl+V` pega reemplazando la selección. `Enter` navega (acepta rutas relativas, variables `%USERPROFILE%`, `C:` como raíz, comillas y rutas a archivos, que abre o revela en su carpeta); `Escape` o el botón `✕` cancela. Si la ruta no existe se muestra el aviso en la barra de estado sin cerrar la edición. En rutas largas el texto se desplaza horizontalmente alrededor del cursor con `…`.
-  - Barra de comandos con **New** (Folder/File), Cut, Copy, Paste, Rename, Delete, **Sort** (menú desplegable con criterio: **Name**, **Type**, **Modified date**, **Size**, y dirección **Ascending**/**Descending**), **View** (Details/Large icons), seleccionar todo y, a la derecha, deshacer/rehacer, vista previa y panel dual; los botones no disponibles se muestran deshabilitados. El orden elegido se mantiene al navegar entre carpetas.
-  - Usa las fuentes e iconos de Windows 11 (`Segoe Fluent Icons` y `Segoe UI Variable`).
-- **Vistas de archivos**:
-  - Vista de detalles (columnas: nombre, tamaño, modificado, tipo)
-  - Vista en cuadrícula con tarjetas: los nombres se ajustan en hasta 3 líneas (sin cortar el título en una sola línea) y las tarjetas tienen espacio reservado para el nombre completo y la etiqueta de color
-  - La vista elegida (**Details** o **Large icons**) se guarda automáticamente y se recuerda al volver a abrir la app (`%LOCALAPPDATA%\RustExplorer\settings.json`), incluso si se cambia con `Ctrl+1`/`Ctrl+2`, el menú **View** o `Ctrl+rueda`.
-- **Miniaturas de imágenes** en todas las vistas:
-  - Generación en segundo plano con un pool fijo de 2 workers.
-  - Solo se generan miniaturas de los elementos visibles.
-  - Caché en disco en `%LOCALAPPDATA%\RustExplorer\thumbnails` (PNG 128px).
-  - Caché en memoria **LRU acotada** (máximo 192 miniaturas decodificadas): las entradas más viejas se descartan y se recargan desde la caché en disco cuando vuelven a ser visibles.
-  - La caché en memoria se vacía al cambiar de carpeta o de búsqueda y se cancelan los trabajos pendientes.
-- **Iconos de archivos**:
-  - En Windows usa los iconos del shell (`SHGetFileInfoW`) para tipos comunes (`.zip`, `.rar`, imágenes, PDF, etc.).
-  - Archivos con icono propio incrustado (`.exe`, `.lnk`, `.msi`, etc.) usan su propio icono.
-  - Fallback con iconos por categoría si el icono del sistema no está disponible.
-- **Memoria acotada**: la caché de iconos del shell está limitada a 512 entradas y la caché de miniaturas a 192; las imágenes evictadas/liberadas se retiran también de la caché de assets y del atlas GPU de GPUI, la imagen grande de la vista previa se libera al cerrarla o al cambiar la selección; las listas virtualizadas solo conservan lo visible. Las miniaturas/vistas previas de fotos JPEG/BMP se decodifican escaladas mediante el proveedor de miniaturas de Windows (sin decodificar la imagen completa en el proceso), se usa el allocator mimalloc y al minimizar la ventana se recorta el working set del proceso.
-- **Navegación**:
-  - Acepta una ruta como argumento de línea de comandos: `rustexplorer.exe "C:\carpeta"` abre esa carpeta como pestaña inicial, `rustexplorer.exe "C:\archivo.zip"` lo abre como carpeta virtual y, si se pasa otro archivo, abre su carpeta contenedora. Sirve para registrar RustExplorer como manejador de carpetas en Windows (`"%1"`).
-  - Pestañas múltiples.
-  - Panel dual (dual pane) con navegación independiente: atrás, adelante, subir y breadcrumb propio; doble clic para entrar a carpetas o abrir archivos.
-  - Breadcrumb clickeable.
-  - Historial atrás/adelante.
-  - Barra lateral de favoritos y unidades. Las carpetas se pueden anclar desde el menú contextual (**Pin to sidebar**, se inserta al inicio) o arrastrándolas desde la lista/cuadrícula hasta la posición deseada en la barra lateral.
-  - Las carpetas ancladas se guardan en `%LOCALAPPDATA%\RustExplorer\pinned.json` (persisten entre sesiones), se pueden **quitar** con la `✕` de cada elemento o con **Remove from sidebar** en el menú contextual, y se pueden **reposicionar** arrastrándolas dentro de la barra lateral (se muestra una línea de inserción).
-  - Al final de la barra lateral hay un botón **Settings** que abre una pestaña de configuración (con su propio icono de engranaje en la barra de pestañas). Allí se puede elegir el **tema** (**Light**, **Dark** o **System**: al iniciar detecta el tema de Windows y, en modo System, lo sigue si cambia mientras la app está abierta) y la **carpeta de inicio** (la que se abre al iniciar sin argumento de ruta; se puede escribir/pegar una ruta, usar la carpeta Home o restaurar el valor por defecto). Los cambios se guardan automáticamente en `settings.json`.
-  - **Campos de texto estándar**: la barra de direcciones editable, el buscador, el campo de carpeta de inicio en Settings y los diálogos (renombrar, crear, bulk rename y búsqueda de contenido) usan el mismo componente de entrada: cursor parpadeante, selección visible con el mouse (clic y arrastre), flechas/`Home`/`End` (con `Shift` para seleccionar), `Ctrl+A/C/X/V` y `Backspace`/`Delete`.
-  - Las **unidades de disco** de la barra lateral muestran la etiqueta de la unidad, una barra de uso y el espacio libre/total (formato `187 GB free of 931 GB`, como el Explorador de Windows).
-  - Las **unidades y dispositivos conectados** se detectan automáticamente al enchufar/desenchufar un USB o un teléfono (igual que el Explorador de Windows): las unidades nuevas aparecen como tiles con su barra de uso y desaparecen al desconectarlas; los teléfonos/dispositivos MTP sin letra de unidad se muestran con icono de teléfono en la barra lateral y se navegan **dentro de RustExplorer** (como una ubicación virtual: dispositivo → almacenamiento → carpetas/archivos, con breadcrumb, atrás/adelante/subir, pestañas, búsqueda/orden, vista previa y apertura de archivos mediante una copia temporal en caché). En el teléfono se pueden **crear carpetas, renombrar, eliminar, copiar/cortar/pegar y arrastrar y soltar** archivos y carpetas tanto dentro del dispositivo como entre el PC y el teléfono (arrastrando hacia/desde una carpeta o el panel, o usando la barra lateral; por defecto copia entre PC y teléfono y mueve dentro del mismo dispositivo/volumen, con Ctrl para copiar y Shift para mover).
-- **Búsqueda en la carpeta actual**:
-  - Filtra el listado del directorio abierto (sin consultar otros discos ni índices globales).
-  - Búsqueda difusa por nombre con `nucleo-matcher`.
-  - Filtros: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
-  - Cursor parpadeante, selección con el mouse y edición con flechas, `Home`, `End`, `Shift`, `Ctrl+A/C/X/V`, `Backspace` y `Delete`.
-  - La barra pierde foco al hacer clic en un archivo o en el área de trabajo, para que `Space` (vista previa) y `Enter` funcionen aunque haya un filtro de búsqueda activo.
-- **Selección múltiple**:
-  - Clic normal selecciona un solo elemento.
-  - `Ctrl + clic` agrega/quita elementos de la selección.
-  - Arrastrar el mouse desde un espacio vacío dibuja un **recuadro de selección** y selecciona los elementos dentro de él; con `Ctrl` mantiene la selección anterior.
-  - Un clic simple en un espacio vacío deselecciona todo.
-  - Botón de seleccionar todo en la barra de comandos o `Ctrl+A` selecciona todo en el panel activo.
-  - Las acciones de copiar, cortar, pegar, eliminar y bulk rename actúan sobre toda la selección.
-- **Operaciones de archivos**:
-  - La interfaz se actualiza sola: crear, eliminar, renombrar, pegar o mover se reflejan de inmediato en la lista (se relee la carpeta visible desde disco) y el watcher en segundo plano vigila las carpetas visibles (panel izquierdo y panel derecho si está activo, actualizándose al navegar) con un respaldo por sondeo de fechas de carpeta, refrescando automáticamente la vista ante cambios hechos por otras aplicaciones (con un pequeño debounce) y conservando la posición de scroll de la lista. Al crear una carpeta o archivo, el nuevo elemento se selecciona y se desplaza a la vista si hace falta, sin saltar al principio de la lista.
-  - Copiar, cortar y pegar con `Ctrl+C`, `Ctrl+X`, `Ctrl+V` o desde el menú contextual.
-  - Si se pega en la misma carpeta, crea `archivo - Copy.ext`, `archivo - Copy (2).ext`, etc.
-  - Operaciones de copia/movimiento en segundo plano con refresco automático.
-  - Eliminar, renombrar, crear carpeta/archivo.
-  - Renombrado masivo (bulk rename).
-  - Deshacer / rehacer básico.
-- **Abrir archivos**:
-  - Doble clic o `Enter` abre archivos con la aplicación predeterminada del sistema.
-  - Las carpetas se abren dentro de RustExplorer.
-  - Los archivos `.zip` se abren dentro de RustExplorer como carpetas virtuales: se puede navegar por sus subcarpetas, usar `..`, atrás/adelante y breadcrumb.
-  - **Extract here** en el menú contextual extrae un `.zip` dentro de una carpeta con el mismo nombre del archivo (sin la extensión) en su carpeta actual; si estás dentro de un ZIP, extrae la entrada/subcarpeta seleccionada dentro de esa misma carpeta. Al terminar, navega a la carpeta destino y filtra automáticamente por el nombre de la carpeta extraída para mostrarla de inmediato. Incluye protección contra rutas inseguras.
-  - Otros formatos comprimidos (`.rar`, `.7z`, `.tar`, `.gz`, `.bz2`, `.xz`, etc.) muestran **Extract with…**: se abre el programa extractor instalado (WinRAR o 7-Zip) para extraer en una carpeta con el mismo nombre del archivo, o la aplicación asociada por Windows si no se encuentra ninguno.
-  - El lanzamiento se hace en un hilo de fondo para evitar reentrancia con el message loop de Windows/GPUI.
-- **Menú contextual**:
-  - Se posiciona dentro de los límites de la ventana y solo se abre haciendo clic derecho dentro del área principal de listados (el espacio de archivos); no aparece en la barra superior, barra de estado, panel de vista previa ni en la sidebar vacía.
-  - Acciones: Open, Open with…, Open in new tab, Compress (submenú con los formatos disponibles en el sistema), Extract here, Copy, Cut, Paste, Delete, Rename, New folder, New file, Bulk rename, Search content, etiquetas de color, Copy path, Properties.
-  - **Compress**: al pasar el mouse o hacer clic se abre un submenú con los formatos validados en el sistema: **ZIP** siempre (integrado), **7Z** si 7-Zip (`7z.exe`/`7za.exe`) está instalado, **RAR** si WinRAR (`Rar.exe`) está instalado, y **TAR** / **TAR.GZ** si existe `tar.exe` de Windows. Comprime la selección (uno o varios archivos/carpetas) en la carpeta actual con nombre único (`nombre.zip`, `nombre (2).zip`, ...) y muestra un **popup modal con barra de progreso** (porcentaje para ZIP y 7Z; barra animada indeterminada para RAR/TAR/TAR.GZ), sin abrir ventanas de consola para las herramientas externas. Al terminar actualiza la lista y selecciona el archivo creado. No se muestra en dispositivos MTP ni dentro de ZIP.
-  - **Open with…** abre el diálogo nativo de Windows para elegir la aplicación con la que abrir el archivo.
-  - **Properties** (o `Alt+Enter` con un archivo/carpeta seleccionado) abre el diálogo nativo de Propiedades de Windows del objeto seleccionado. También aparece al hacer clic derecho en un área vacía y abre las propiedades de la carpeta actual.
-  - **Open terminal here**: aparece solo al hacer clic derecho sobre una **carpeta** (abre esa carpeta) o en un **área vacía** (abre la carpeta actual); no se muestra al hacer clic derecho sobre archivos. Dentro de un ZIP solo aparece en área vacía y usa la carpeta que contiene el ZIP. Detecta automáticamente las terminales instaladas: Command Prompt (cmd), Windows PowerShell, PowerShell (pwsh), Windows Terminal (wt), Alacritty, WezTerm y Git Bash, y muestra solo las disponibles.
-  - **Menú contextual de la sidebar**: al hacer clic derecho sobre un favorito de la barra lateral se abre un menú propio con **Open in new tab**, **Open in new window**, **Copy as path**, **Unpin from Quick access** y **Properties**. Clic derecho en un espacio vacío dentro del listado deselecciona todo y abre el menú normal de esa carpeta.
-- **Etiquetas de color** para archivos, persistidas en `%LOCALAPPDATA%\RustExplorer\tags.json`.
-- **Vista previa (Quick Look)** con `Space`, `Ctrl+P` o haciendo clic en un archivo con el panel abierto:
-  - Imágenes con vista previa real escalada (generada en segundo plano).
-  - **Visor de PDF** integrado (usando `Windows.Data.Pdf`): renderiza la página y permite navegar entre páginas con botones Anterior/Siguiente.
-  - Texto con tipografía más grande, mayor interlineado y alto contraste.
-  - Información de carpetas, archivos binarios y errores.
-  - El panel se actualiza automáticamente al cambiar la selección.
-  - **Panel redimensionable**: arrastra el borde izquierdo del panel de vista previa con el mouse para cambiar su ancho.
-- **Temas oscuro y claro** (configurables en **Settings**, con opción **System** para detectar/seguir el tema de Windows).
+### Installer (recommended)
 
-- **Arrastrar y soltar (drag & drop)**:
-  - **Dentro de la app**: arrastra uno o varios elementos (si el elemento bajo el cursor no estaba seleccionado, se selecciona solo) a una carpeta de la lista o de la cuadrícula, al área vacía de un panel (mueve a la carpeta actual de ese panel), a la fila `..` (carpeta padre) o a un favorito/unidad de la barra lateral. Al arrastrar un único directorio sobre la barra lateral, soltarlo en el centro de una fila de favorito o unidad lo mueve/copia dentro de esa carpeta, mientras que soltarlo en los bordes superior/inferior de una fila (o en la cabecera/zonas vacías) lo ancla como favorito en la posición más cercana indicada por la línea de inserción; los archivos o selecciones múltiples soltados sobre un favorito/unidad se mueven o copian dentro de ella.
-  - **Reglas de copia/movimiento**: por defecto mueve dentro del mismo volumen y copia entre volúmenes distintos (como el Explorador de Windows); `Ctrl` fuerza copia y `Shift` fuerza movimiento. Al copiar en la misma carpeta se generan nombres únicos (`archivo - Copy.ext`).
-  - **Feedback visual**: etiqueta flotante con el nombre o la cantidad de elementos y la acción (`Move`/`Copy`/`Pin to sidebar`), resaltado del destino (fila, tarjeta o panel) y desplazamiento automático al acercarse a los bordes superior/inferior de la lista. `Esc` cancela el arrastre.
-  - **Hacia otras aplicaciones**: al salir el cursor de la ventana se inicia un arrastre OLE nativo (`CF_HDROP` con `DoDragDrop` en el hilo de UI): se pueden soltar archivos en el Explorador de Windows, editores y en un `<input type="file">` del navegador. Si se cambia de ventana con `Alt+Tab` mientras se mantiene el botón apretado, el arrastre se transfiere a OLE y sigue activo bajo el cursor aunque RustExplorer pierda el foco (el destino recibe el archivo al soltar). `Esc` o soltar fuera de un destino válido cancela.
-  - **Desde otras aplicaciones**: arrastrar archivos desde el Explorador u otra app a una carpeta, favorito o área vacía de un panel los mueve/copia según las mismas reglas; soltar un único directorio en la barra lateral lo ancla. Dentro de un ZIP no se permite arrastrar hacia fuera ni recibir soltados.
+[**Download RustExplorer-Setup.exe**](https://github.com/marcozsh/rustexplorer/releases/latest/download/RustExplorer-Setup.exe) · ~5.0 MB
 
-## Requisitos
+- Per-user installation in `%LOCALAPPDATA%\Programs\RustExplorer` — no administrator rights required.
+- Start Menu shortcut and optional desktop shortcut.
+- Optional **Open in RustExplorer** folder context menu.
+- Optional default folder handler; previous registry values are restored when uninstalling.
+- Clean uninstaller that keeps your data in `%LOCALAPPDATA%\RustExplorer`.
+- Re-running the installer updates the app and keeps your settings.
 
-- Rust estable (edición 2021). El proyecto fue probado con Rust 1.91.1.
-- Windows 11 (los iconos de shell son específicos de Windows; en otros sistemas se usa el fallback de iconos).
-- Dependencias nativas de GPUI para compilar en Windows (Visual Studio Build Tools / Windows SDK).
+### Portable
 
-## Uso
+[**Download rustexplorer.exe**](https://github.com/marcozsh/rustexplorer/releases/latest/download/rustexplorer.exe) · ~10.7 MB
 
-```bash
-# Ejecutar en modo debug
-cargo run
+- Single executable: download it and run it.
+- No installation, admin rights, or registry changes.
+- Ideal for USB sticks, testing, or keeping a copy alongside the installed version.
 
-# Compilar y ejecutar en modo release (optimizado)
-cargo run --release
+Both builds link the Visual C++ runtime statically, so they run on a clean Windows 11 installation without installing the Visual C++ Redistributable.
 
-# Solo compilar
-cargo build --release
-```
+### Or directly from PowerShell
 
-> **Datos y persistencia:** los datos de la app viven en `%LOCALAPPDATA%\RustExplorer` (independiente del directorio de trabajo y de dónde esté el `.exe`): `pinned.json` (favoritos anclados), `tags.json` (etiquetas de color), `settings.json` (preferencias de interfaz: vista Details/Large icons, tema Light/Dark/System y carpeta de inicio) y `thumbnails\` (miniaturas). Las versiones anteriores guardaban además `index.cache` + `index.root`; se eliminan automáticamente al iniciar la versión actual (ya no se construye un índice recursivo del árbol de carpetas). La primera vez que se ejecute esta versión desde una carpeta que todavía tenga los archivos viejos en el CWD (`.rustexplorer_pinned.json`, `.rustexplorer_tags.json` o los `.finder_*.json`), se migran automáticamente a `%LOCALAPPDATA%\RustExplorer`.
->
-> **Carpeta inicial:** sin argumentos se usa el directorio de trabajo (`current_dir`); también se puede pasar una carpeta o un `.zip` como primer argumento (`rustexplorer.exe "C:\carpeta"`).
-
-## Instalador (opcional)
-
-Además del `.exe` portable, el repositorio incluye un instalador clásico hecho con **Inno Setup 6** (`installer/RustExplorer.iss`). El instalador:
-
-- Instala por usuario en `%LOCALAPPDATA%\Programs\RustExplorer` (no requiere administrador).
-- Crea el acceso directo en el menú Inicio y, opcionalmente, en el escritorio.
-- Ofrece la tarea opcional **Open in RustExplorer** en el menú contextual de carpetas y del fondo de una carpeta.
-- Ofrece la tarea opcional **Use RustExplorer as the default folder handler**; antes de cambiar el Registro guarda una copia de los valores `HKCU` existentes y los restaura al desinstalar.
-- Incluye desinstalador limpio. Los datos de usuario de `%LOCALAPPDATA%\RustExplorer` se conservan al desinstalar.
-- Sirve como actualización sencilla: volver a ejecutar el instalador reemplaza la app conservando la configuración. El instalador portable y el instalado pueden convivir si se instalan en carpetas distintas.
-
-El release se compila con el CRT de Visual C++ enlazado estáticamente (`.cargo/config.toml`: `-C target-feature=+crt-static`), por lo que `rustexplorer.exe` no depende de `VCRUNTIME140.dll` ni requiere instalar el Visual C++ Redistributable en una instalación limpia de Windows 11.
-
-### Compilar el instalador
-
-Requisitos: Inno Setup 6 (`ISCC.exe`) instalado y, si se va a firmar, `signtool.exe` del Windows SDK.
+Portable:
 
 ```powershell
-# Compila release y genera target\installer\RustExplorer-Setup.exe + SHA256SUMS.txt
+irm https://github.com/marcozsh/rustexplorer/releases/latest/download/rustexplorer.exe -OutFile rustexplorer.exe
+```
+
+Installer:
+
+```powershell
+irm https://github.com/marcozsh/rustexplorer/releases/latest/download/RustExplorer-Setup.exe -OutFile RustExplorer-Setup.exe
+```
+
+SHA-256 checksums are published as `SHA256SUMS.txt` on the [Releases](https://github.com/marcozsh/rustexplorer/releases) page.
+
+> [!WARNING]
+> **Windows SmartScreen / antivirus warning:** RustExplorer is distributed without a commercial Authenticode code-signing certificate for now. Windows SmartScreen or some antivirus engines may show a warning or report a false positive. RustExplorer is open source (MIT) — you can inspect and build it yourself — and you can verify downloads against the `SHA256SUMS.txt` published on the release page. If Windows shows *"Windows protected your PC"*, choose **More info → Run anyway**. If your antivirus blocks the file, add an exception only after checking the checksum and source.
+
+## Usage
+
+Run the app normally, or pass a folder, file, or `.zip` archive as the first argument:
+
+```powershell
+rustexplorer.exe "C:\path\to\folder"
+rustexplorer.exe "C:\path\to\archive.zip"
+rustexplorer.exe "C:\path\to\file.txt"   # opens the parent folder
+```
+
+- Without arguments, RustExplorer opens the configured start folder (if set) or the current directory.
+- The **Settings** tab (bottom of the sidebar) lets you switch between Light, Dark, and System themes and set the start folder.
+- Settings are stored in `%LOCALAPPDATA%\RustExplorer\settings.json`.
+
+### Data and persistence
+
+RustExplorer keeps its data in `%LOCALAPPDATA%\RustExplorer` (independent of the working directory and where the `.exe` lives):
+
+- `settings.json` — view mode, theme preference, and start folder.
+- `pinned.json` — sidebar favorites and drive entries.
+- `tags.json` — persistent color tags.
+- `thumbnails\` — thumbnail disk cache.
+- Legacy index cache files (`index.cache`, `index.root`) are no longer created and are removed automatically. Old CWD files (`.rustexplorer_*.json`, `.finder_*.json`) are migrated when needed.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| **Navigation** | |
+| `Ctrl+L` / `Alt+D` | Edit the address bar; the first click selects the full path |
+| Click / drag in the address bar | Place the caret / select a range |
+| `Shift+click`, `Shift+arrows`, `Shift+Home/End` | Extend selection |
+| `Ctrl+←` / `Ctrl+→` | Jump by words in text fields |
+| `Alt+←` / `Alt+→` | Back / forward |
+| `Alt+↑` / `Backspace` | Go to parent folder |
+| `Enter` | Open selected folder or file |
+| Double-click | Open folder / file with the default app |
+| Middle-click a folder or sidebar favorite | Open in a new tab |
+| Middle-click a tab | Close that tab |
+| **Tabs and panes** | |
+| `Ctrl+T` / `Ctrl+W` | New tab / close tab |
+| `Ctrl+D` | Toggle dual pane |
+| `Ctrl+1` / `Ctrl+2` | Details view / Large icons view |
+| `Ctrl+P` | Show or hide the preview panel |
+| `Space` | Quick Look preview |
+| `Ctrl + mouse wheel` | Zoom icons and thumbnails; toggles view at limits |
+| **Clipboard and editing** | |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste files or text in inputs |
+| `Ctrl+A` | Select all files in the active pane / all text in an input |
+| `F2` | Rename selected item |
+| `Delete` | Delete selected items |
+| `Shift+click` | Add/remove an item from the selection |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo (basic) |
+| `Escape` | Clear search, close menu/dialog, or cancel drag |
+| **Text fields** | |
+| Type to search | Focus the search box and filter the current folder |
+| `Home` / `End` / arrows | Move the caret; `Shift` extends selection |
+| `Ctrl+Backspace` / `Ctrl+Delete` | Delete previous / next word |
+| `Ctrl+A/C/X/V` | Select all / copy / cut / paste in the active field |
+
+## Building from source
+
+Requirements:
+
+- Rust stable (tested with Rust 1.91.1).
+- Windows 11 and MSVC Build Tools / Windows SDK.
+
+```powershell
+# Run in debug mode
+cargo run
+
+# Build and run optimized
+cargo run --release
+
+# Build release binary
+cargo build --release -p rustexplorer
+
+# Run tests
+cargo test --workspace
+```
+
+The release binary is written to `target\release\rustexplorer.exe`. The repository's `.cargo/config.toml` enables `+crt-static` for `x86_64-pc-windows-msvc`, so release builds do not require `VCRUNTIME140.dll`.
+
+### Building the installer
+
+The optional installer is built with **Inno Setup 6** using `installer/RustExplorer.iss` and `installer/build-installer.ps1`.
+
+```powershell
+# Build release + installer -> target\installer\RustExplorer-Setup.exe and SHA256SUMS.txt
 .\installer\build-installer.ps1
 
-# Solo empaquetar un release ya compilado
-.\installer\build-installer.ps1 -SkipBuild -Version 0.1.0
+# Package an existing release binary
+.\installer\build-installer.ps1 -SkipBuild -Version 1.7.0
 
-# Empaquetar y firmar (o usar las variables RUSTEXPLORER_CERT_PATH / RUSTEXPLORER_CERT_PASSWORD / RUSTEXPLORER_SIGNTOOL)
+# Sign the executable and installer (optional)
 .\installer\build-installer.ps1 -CertificatePath .\cert.pfx -CertificatePassword "***"
 ```
 
-El instalador se genera en `target\installer\RustExplorer-Setup.exe` y el archivo con los hashes SHA-256 en `target\installer\SHA256SUMS.txt`. Si no se pasa `-CertificatePath`, el instalador se genera sin firmar (SmartScreen puede mostrar aviso).
+`-SignTool` can be supplied explicitly; otherwise `signtool.exe` is found in PATH or the Windows SDK. The script also accepts `RUSTEXPLORER_SIGNTOOL`, `RUSTEXPLORER_CERT_PATH`, and `RUSTEXPLORER_CERT_PASSWORD` environment variables.
 
-### Automatización y releases
+The GitHub Actions workflow `.github/workflows/build-installer.yml` builds the portable executable and installer on `workflow_dispatch` (with an optional `release_tag` input to attach assets to an existing release) and on `release: published`. It downloads Inno Setup 6.7.3 directly from GitHub and verifies its SHA-256, then attaches `RustExplorer-Setup.exe`, `SHA256SUMS.txt`, and `rustexplorer.exe` to the release. Optional signing secrets: `SIGNING_PFX_BASE64` and `SIGNING_PFX_PASSWORD`.
 
-El workflow `.github/workflows/build-installer.yml` se puede ejecutar manualmente (`workflow_dispatch`, con input opcional `release_tag` para adjuntar a una release existente, p. ej. `release-7`) y también se dispara al publicar una release en GitHub (`release: published`). Instala Inno Setup 6.7.3 directamente desde GitHub verificando su SHA-256, compila el portable y el instalador, sube los artefactos y adjunta `RustExplorer-Setup.exe`, `SHA256SUMS.txt` y `rustexplorer.exe` a la release. Para firmar en CI, configurar los secretos `SIGNING_PFX_BASE64` (PFX en base64) y `SIGNING_PFX_PASSWORD`.
+## Project structure
 
-La web enlaza el instalador con el asset estable `https://github.com/marcozsh/rustexplorer/releases/latest/download/RustExplorer-Setup.exe`.
-
-## Atajos de teclado
-
-| Atajo | Acción |
-|---|---|
-| **Navegación** | |
-| `Ctrl+L` / `Alt+D` | Editar la ruta en la barra de direcciones; el primer clic selecciona todo |
-| Clic en la barra / arrastrar en el texto | Colocar el cursor / seleccionar un tramo de la ruta |
-| `Shift+←` `Shift+→` `Shift+Home` `Shift+End` / `Ctrl+←` `Ctrl+→` | Ampliar selección / saltar por palabras en la barra de direcciones |
-| `Ctrl+A` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Seleccionar todo / copiar / cortar / pegar en la barra de direcciones |
-| `Enter` / `Escape` | Navegar a la ruta editada / cancelar la edición |
-| `Alt+←` | Atrás |
-| `Alt+→` | Adelante |
-| `Alt+↑` / `Backspace` | Subir al directorio padre |
-| `Enter` | Abrir carpeta o archivo seleccionado |
-| `Doble clic` | Abrir carpeta / abrir archivo con app predeterminada |
-| `Clic central` en carpeta o favorito de la barra lateral | Abrir la carpeta en una pestaña nueva |
-| `Clic central` en pestaña | Cerrar esa pestaña (si hay más de una abierta) |
-| `Ctrl + rueda del mouse` | Achicar / agrandar iconos y miniaturas; al llegar al límite alterna entre Detalles y Cuadrícula |
-| **Pestañas y paneles** | |
-| `Ctrl+T` | Nueva pestaña |
-| `Ctrl+W` | Cerrar pestaña |
-| `Ctrl+D` | Activar/desactivar panel dual |
-| `Ctrl+1/2` | Vista Detalles / Cuadrícula |
-| `Ctrl+P` | Mostrar/ocultar panel de preview |
-| **Búsqueda** | |
-| Escribir | Buscar en la carpeta actual |
-| `←` / `→` / `Home` / `End` | Mover cursor en la búsqueda |
-| `Backspace` / `Delete` | Borrar en la búsqueda |
-| `Escape` | Limpiar búsqueda / cerrar diálogos o menú |
-| **Archivos** | |
-| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copiar / cortar / pegar |
-| `Ctrl+A` | Seleccionar todo en el panel activo |
-| `Ctrl + clic` | Agregar/quitar de la selección |
-| `F2` | Renombrar seleccionado |
-| `Delete` | Eliminar seleccionados |
-| `Space` | Vista previa rápida |
-| `Ctrl+Z` / `Ctrl+Y` | Deshacer / rehacer |
-
-## Estructura del proyecto
-
-```
+```text
 RustExplorer/
-├── Cargo.toml                 # Workspace y dependencias compartidas
-├── Cargo.lock
-├── README.md
-├── .gitignore
-└── crates/
-    ├── common/                # Tipos compartidos
-    │   └── src/
-    │       ├── lib.rs
-    │       └── entry.rs       # FileEntry, EntryKind
-    ├── core/                  # Lógica sin UI
-    │   └── src/
-    │       ├── lib.rs
-    │       ├── index/         # FileIndex, walker, watcher, store
-    │       ├── search/        # SearchEngine (nucleo-matcher)
-    │       ├── ops/           # Copiar/mover/eliminar/renombrar, undo
-    │       ├── preview/       # Generación de previews
-    │       └── tags/          # Etiquetas de color
-    └── app/                   # Aplicación GPUI
-        └── src/
-            ├── main.rs        # Arranque: Application, ventana sin marco y ejecución
-            ├── app.rs         # FinderView (estado), new() y accesores base
-            ├── app/
-            │   ├── model.rs   # Tipos: Tab, Location, Favorite, estados, acciones
-            │   ├── util.rs    # Rutas de persistencia, texto/teclado y formato
-            │   ├── terminals.rs      # Detección y lanzamiento de terminales (cmd, pwsh, wt, alacritty, ...)
-            │   ├── window_chrome.rs  # Ventana sin marco: arrastre, snap y botones
-            │   ├── actions/   # Lógica de la vista (impl FinderView)
-            │   │   ├── navigation.rs    # Listados, historial, búsqueda, ZIP, selección
-            │   │   ├── tabs.rs          # Pestañas
-            │   │   ├── files.rs         # Copiar/pegar, renombrar, crear, tags, undo
-            │   │   ├── preview.rs       # Vista previa y PDF
-            │   │   ├── favorites.rs     # Favoritos anclados y persistencia
-            │   │   ├── context_menu.rs  # Acciones del menú contextual
-            │   │   ├── toolbar.rs       # Acciones de la barra de comandos
-            │   │   └── input.rs         # Teclado, mouse, marquee y arrastres
-            │   └── ui/        # Render (impl Render y secciones)
-            │       ├── mod.rs         # Orquestación: layout principal y status bar
-            │       ├── top_bar.rs     # Pestañas, navegación/dirección/búsqueda, comandos
-            │       ├── sidebar.rs     # Barra lateral de favoritos
-            │       ├── file_list.rs   # Filas, cuadrícula, iconos y miniaturas
-            │       ├── preview.rs     # Panel de vista previa
-            │       ├── overlays.rs    # Menús, diálogos, marquee y ghost de arrastre
-            │       └── widgets.rs     # Botones, paleta y helpers de UI
-            ├── archive.rs     # Lectura/extracción de ZIP
-            ├── icons.rs       # Iconos de shell y miniaturas PNG
-            ├── pdf.rs         # Renderizado de PDF
-            ├── thumbs.rs      # Worker pool y caché de miniaturas
-            └── theme.rs       # Paletas oscura y clara
+├── crates/
+│   ├── app/       # GPUI desktop app (binary rustexplorer.exe)
+│   ├── core/      # filesystem operations, search, preview, tags, undo
+│   └── common/    # shared FileEntry and EntryKind types
+├── docs/
+│   └── screenshots/
+├── installer/     # Inno Setup script and build/sign script
+├── .cargo/
+│   └── config.toml  # static CRT flags for Windows MSVC
+├── .github/
+│   └── workflows/   # installer/release workflow
+├── Cargo.toml
+├── README.md      # English (primary)
+├── README.es.md   # Español
+├── README.fr.md   # Français
+├── README.de.md   # Deutsch
+├── README.pt-BR.md # Português (Brasil)
+└── README.ru.md   # Русский
 ```
 
-## Arquitectura
+- The UI is a single GPUI view (`FinderView`) split into `app/ui/` renderers and `app/actions/` logic.
+- Folder listings are read directly from disk; a lightweight watcher refreshes the visible folders when external changes happen.
+- File operations, previews, PDF rendering, thumbnails, archive compression, and device detection run outside the UI thread where needed.
 
-- **`rustexplorer-core`**: índice en memoria (`FileIndex`) con búsqueda por nombre/extensión y jerarquía padre-hijos, watcher de sistema de archivos (`notify`), operaciones de archivos y previews.
-- **`rustexplorer-common`**: `FileEntry` y `EntryKind`.
-- **`rustexplorer`**:
-  - `RustExplorerView` implementa `Render` de GPUI y mantiene el estado de pestañas, selección, vistas, búsqueda, clipboard interno y diálogos.
-  - El código está separado por responsabilidades: `app/model.rs` (tipos y estados), `app/actions/` (lógica de navegación, archivos, pestañas, favoritos, menús, toolbar e input), `app/ui/` (render por secciones: barra superior, sidebar, listas, preview, overlays y widgets), `app/window_chrome.rs` (ventana sin marco) y `app/util.rs` (utilidades). `main.rs` solo contiene el arranque.
-  - Las listas usan `uniform_list` con un pool de filas bajo demanda.
-  - `thumbs.rs` usa 2 hilos dedicados con cola FIFO acotada, cancelación por generación y caché en disco.
-  - `icons.rs` extrae iconos del shell de Windows y los convierte a PNG; también decodifica imágenes para miniaturas con el crate `image`.
+## Known limitations
 
-## Límites conocidos
+- The right pane of dual pane supports local filesystem folders only (not ZIP or MTP/shell locations).
+- Search filters the current folder; the legacy global `FileIndex` is not used by the UI.
+- Undo/redo is basic (file delete/rename operations), not a full transaction history.
+- Native drag-out works with external apps, but the custom drag image ghost is not shown in all external targets.
+- MTP shell folders rely on manual refresh for changes made outside the app; copying folders between two MTP locations falls back to cache+upload for files and is not supported for folders.
 
-- Ya no se construye ni carga un índice recursivo del árbol de la carpeta inicial (en carpetas grandes como el Escritorio consumía cientos de MB); un watcher ligero (`notify`) observa solo las carpetas visibles (izquierda y derecha dual, sin recursión) más un respaldo por sondeo, y la búsqueda sigue limitada a la carpeta abierta.
-- La vista previa de imágenes muestra información básica en el panel de preview (las miniaturas se muestran en las listas).
-- Los iconos nativos del shell son específicos de Windows.
-- Algunas operaciones de deshacer están implementadas de forma básica.
+## License
 
-## Licencia
+MIT © RustExplorer contributors.
 
-MIT.
+<p align="center">
+  <a href="https://github.com/marcozsh/rustexplorer">GitHub</a> ·
+  <a href="https://github.com/marcozsh/rustexplorer/releases">Releases</a> ·
+  <a href="https://github.com/marcozsh/rustexplorer/issues">Issues</a> ·
+  <a href="https://github.com/marcozsh/rustexplorer#readme">Documentation</a>
+</p>

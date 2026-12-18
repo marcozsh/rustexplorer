@@ -36,7 +36,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
 - **Compresión sin salir de la app**: menú **Compress** con submenú que detecta qué herramientas hay instaladas y ofrece **ZIP** (integrado), **7Z** (7-Zip), **RAR** (WinRAR) y **TAR / TAR.GZ** (tar de Windows). Muestra un popup modal con barra de progreso (porcentaje real en ZIP/7Z) y ejecuta las herramientas externas sin abrir ventanas de consola.
 - **Teléfonos MTP integrados**: detecta teléfonos y almacenamientos USB al conectarlos y permite navegarlos dentro de la app, abrir y previsualizar archivos, crear carpetas, renombrar, eliminar, copiar/cortar/pegar y arrastrar y soltar entre PC y teléfono.
 - **Vista previa Quick Look (`Space`)**: imágenes, PDF con paginación, texto y metadatos de carpetas/binarios sin abrir otra aplicación; panel redimensionable.
-- **Productividad**: pestañas, historial atrás/adelante/subir, breadcrumb clickeable, búsqueda difusa con filtros (`ext:`, `size:`, `type:`), búsqueda de contenido, orden persistente, renombrado masivo, etiquetas de color persistentes, copias con nombres únicos y deshacer/rehacer básico.
+- **Productividad**: pestañas, historial atrás/adelante/subir, barra de direcciones editable (clic para escribir o copiar la ruta; `Ctrl+L` / `Alt+D`), búsqueda difusa con filtros (`ext:`, `size:`, `type:`), búsqueda de contenido, orden persistente, renombrado masivo, etiquetas de color persistentes, copias con nombres únicos y deshacer/rehacer básico.
 - **ZIP como carpeta virtual**: entra en archivos `.zip` como si fueran carpetas, navega subcarpetas y extrae todo o solo una selección, con protección contra rutas inseguras.
 - **Drag & drop completo**: dentro de la app, entre paneles, hacia favoritos de la barra lateral, hacia/desde el Explorador y otros programas (OLE nativo), y entre PC y teléfono.
 - **Interfaz GPU moderna y coherente**: tema oscuro ArchDark, fuentes e iconos de Windows 11, lista y cuadrícula virtualizadas.
@@ -65,7 +65,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
 - **Barra superior estilo Windows Explorer**:
   - Ventana sin barra de título nativa: la fila de pestañas actúa como barra de título personalizada, con zona arrastrable (doble clic para maximizar/restaurar; al soltar en el borde superior se maximiza y en los bordes izquierdo/derecho se acopla a media pantalla) y botones minimizar, maximizar/restaurar y cerrar integrados a la derecha.
   - Fila de pestañas con icono de carpeta, cierre individual y botón `+` para nueva pestaña.
-  - Fila de navegación con atrás, adelante, subir y actualizar, barra de dirección con breadcrumb clickeable y buscador con lupa.
+  - Fila de navegación con atrás, adelante, subir y actualizar, barra de dirección editable y buscador con lupa. Al hacer clic en cualquier parte de la barra (o con `Ctrl+L` / `Alt+D`) el breadcrumb se convierte en un campo de texto con la ruta completa seleccionada en rojo; un clic posterior dentro del texto coloca el cursor (que parpadea) y arrastrar con el mouse selecciona solo un tramo. Las teclas `←`/`→`/`Home`/`End` mueven el cursor (con `Shift` amplían la selección; `Ctrl+←`/`Ctrl+→` saltan por palabras), `Backspace`/`Delete` borran la selección o un carácter, `Ctrl+A` selecciona todo, `Ctrl+C` copia la selección o la ruta completa, `Ctrl+X` corta y `Ctrl+V` pega reemplazando la selección. `Enter` navega (acepta rutas relativas, variables `%USERPROFILE%`, `C:` como raíz, comillas y rutas a archivos, que abre o revela en su carpeta); `Escape` o el botón `✕` cancela. Si la ruta no existe se muestra el aviso en la barra de estado sin cerrar la edición. En rutas largas el texto se desplaza horizontalmente alrededor del cursor con `…`.
   - Barra de comandos con **New** (Folder/File), Cut, Copy, Paste, Rename, Delete, **Sort** (menú desplegable con criterio: **Name**, **Type**, **Modified date**, **Size**, y dirección **Ascending**/**Descending**), **View** (Details/Large icons), seleccionar todo y, a la derecha, deshacer/rehacer, vista previa y panel dual; los botones no disponibles se muestran deshabilitados. El orden elegido se mantiene al navegar entre carpetas.
   - Usa las fuentes e iconos de Windows 11 (`Segoe Fluent Icons` y `Segoe UI Variable`).
 - **Vistas de archivos**:
@@ -174,6 +174,11 @@ cargo build --release
 | Atajo | Acción |
 |---|---|
 | **Navegación** | |
+| `Ctrl+L` / `Alt+D` | Editar la ruta en la barra de direcciones; el primer clic selecciona todo |
+| Clic en la barra / arrastrar en el texto | Colocar el cursor / seleccionar un tramo de la ruta |
+| `Shift+←` `Shift+→` `Shift+Home` `Shift+End` / `Ctrl+←` `Ctrl+→` | Ampliar selección / saltar por palabras en la barra de direcciones |
+| `Ctrl+A` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Seleccionar todo / copiar / cortar / pegar en la barra de direcciones |
+| `Enter` / `Escape` | Navegar a la ruta editada / cancelar la edición |
 | `Alt+←` | Atrás |
 | `Alt+→` | Adelante |
 | `Alt+↑` / `Backspace` | Subir al directorio padre |

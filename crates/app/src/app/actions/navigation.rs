@@ -322,6 +322,7 @@ impl FinderView {
     }
 
     pub(crate) fn navigate_to_location(&mut self, location: Location, cx: &mut Context<Self>) {
+        self.address_edit = None;
         self.clear_thumbnail_cache();
         self.active_tab_mut().navigate_to_location(location);
         self.reset_search();
@@ -409,6 +410,374 @@ impl FinderView {
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    fn current_address_text(&self) -> String {
+        match &self.active_tab().location {
+            Location::Fs(path) => path.to_string_lossy().to_string(),
+            Location::Zip { archive, .. } => archive.to_string_lossy().to_string(),
+            Location::Shell { crumbs } => crumbs
+                .iter()
+                .map(|crumb| crumb.title.as_str())
+                .collect::<Vec<_>>()
+                .join(" > "),
+        }
+    }
+
+    /// Turn the breadcrumb address bar into an editable path field with the
+    /// full path selected.
+    pub(crate) fn begin_address_edit(&mut self, cx: &mut Context<Self>) {
+        if self.address_edit.is_some() {
+            return;
+        }
+        let text = self.current_address_text();
+        let cursor = text.len();
+        self.search_focused = false;
+        self.search_cursor_visible = true;
+        self.address_caret_visible = true;
+        self.address_edit = Some(AddressEditState {
+            text,
+            cursor,
+            selection_anchor: Some(0),
+            drag_anchor: None,
+            scroll_offset: 0.0,
+        });
+        cx.notify();
+    }
+
+    /// Handle a left click inside the address bar: first click enters edit mode
+    /// (select all); later clicks place the caret or start a mouse drag selection.
+    pub(crate) fn address_mouse_down(
+        &mut self,
+        window_x: f32,
+        shift: bool,
+        click_count: usize,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.address_caret_visible = true;
+        if self.address_edit.is_none() {
+            self.begin_address_edit(cx);
+            return;
+        }
+        let viewport_width = window.viewport_size().width / px(1.);
+        let Some(edit) = self.address_edit.as_mut() else {
+            return;
+        };
+        edit.clamp();
+        if click_count >= 2 {
+            edit.selection_anchor = Some(0);
+            edit.cursor = edit.text.len();
+            edit.scroll_offset = 0.0;
+            edit.drag_anchor = None;
+            cx.notify();
+            return;
+        }
+        let old_cursor = edit.cursor;
+        let index = address_index_for_x(
+            window,
+            &edit.text,
+            edit.scroll_offset,
+            window_x,
+            viewport_width,
+        );
+        edit.cursor = index;
+        if shift {
+            edit.selection_anchor = Some(edit.selection_anchor.unwrap_or(old_cursor));
+        } else {
+            edit.selection_anchor = None;
+        }
+        edit.drag_anchor = Some(index);
+        cx.notify();
+    }
+
+    /// Extend a mouse-drag selection while the left button is held.
+    pub(crate) fn address_mouse_drag(
+        &mut self,
+        window_x: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.address_caret_visible = true;
+        let viewport_width = window.viewport_size().width / px(1.);
+        let Some(edit) = self.address_edit.as_mut() else {
+            return;
+        };
+        let Some(anchor) = edit.drag_anchor else {
+            return;
+        };
+        let visible_width = address_visible_width(viewport_width);
+        let index = if window_x <= ADDRESS_TEXT_LEFT - 4.0 {
+            0
+        } else if window_x >= ADDRESS_TEXT_LEFT + visible_width + 4.0 {
+            edit.text.len()
+        } else {
+            address_index_for_x(
+                window,
+                &edit.text,
+                edit.scroll_offset,
+                window_x,
+                viewport_width,
+            )
+        };
+        if edit.cursor != index {
+            edit.cursor = index;
+            edit.selection_anchor = (index != anchor).then_some(anchor);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn on_address_key(
+        &mut self,
+        key: &str,
+        control: bool,
+        alt: bool,
+        shift: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.address_caret_visible = true;
+        if key == "escape" {
+            self.address_edit = None;
+            cx.notify();
+            return;
+        }
+        if key == "enter" {
+            self.commit_address_edit(cx);
+            return;
+        }
+        if control {
+            match key.to_lowercase().as_str() {
+                "a" | "l" => {
+                    if let Some(edit) = self.address_edit.as_mut() {
+                        edit.clamp();
+                        edit.selection_anchor = Some(0);
+                        edit.cursor = edit.text.len();
+                        edit.scroll_offset = 0.0;
+                        cx.notify();
+                    }
+                }
+                "c" => {
+                    let Some(copy) = self.address_edit.as_ref().map(|edit| {
+                        edit.selection_range()
+                            .map(|(start, end)| edit.text[start..end].to_string())
+                            .unwrap_or_else(|| edit.text.clone())
+                    }) else {
+                        return;
+                    };
+                    if !copy.is_empty() {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy));
+                        self.status_text = SharedString::from("Address copied");
+                        cx.notify();
+                    }
+                }
+                "x" => {
+                    let Some(cut) = self.address_edit.as_mut().and_then(|edit| {
+                        edit.clamp();
+                        let (start, end) = edit.selection_range()?;
+                        let selected = edit.text[start..end].to_string();
+                        edit.delete_selection();
+                        Some(selected)
+                    }) else {
+                        return;
+                    };
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(cut));
+                    self.status_text = SharedString::from("Address cut");
+                    cx.notify();
+                }
+                "v" => {
+                    let pasted = cx.read_from_clipboard().and_then(|item| item.text());
+                    if let Some(mut pasted) = pasted {
+                        pasted = pasted
+                            .trim_end_matches(['\r', '\n'])
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .to_string();
+                        if pasted.len() >= 2 && pasted.starts_with('"') && pasted.ends_with('"') {
+                            pasted = pasted[1..pasted.len() - 1].to_string();
+                        }
+                        if !pasted.is_empty() {
+                            if let Some(edit) = self.address_edit.as_mut() {
+                                edit.insert_text(&pasted);
+                                cx.notify();
+                            }
+                        }
+                    }
+                }
+                "left" | "right" => {
+                    let Some(edit) = self.address_edit.as_mut() else {
+                        return;
+                    };
+                    edit.clamp();
+                    let old = edit.cursor;
+                    let next = if key.eq_ignore_ascii_case("left") {
+                        address_word_left(&edit.text, old)
+                    } else {
+                        address_word_right(&edit.text, old)
+                    };
+                    edit.cursor = next;
+                    edit.selection_anchor = if shift {
+                        Some(edit.selection_anchor.unwrap_or(old))
+                    } else {
+                        None
+                    };
+                    cx.notify();
+                }
+                _ => {}
+            }
+            return;
+        }
+        if alt {
+            return;
+        }
+        let Some(edit) = self.address_edit.as_mut() else {
+            return;
+        };
+        edit.clamp();
+        let old_cursor = edit.cursor;
+        let mut changed = true;
+        match key {
+            "left" | "right" => {
+                if !shift {
+                    if let Some((start, end)) = edit.selection_range() {
+                        edit.cursor = if key == "left" { start } else { end };
+                        edit.selection_anchor = None;
+                        cx.notify();
+                        return;
+                    }
+                }
+                edit.cursor = if key == "left" {
+                    prev_char_boundary(&edit.text, old_cursor)
+                } else {
+                    next_char_boundary(&edit.text, old_cursor)
+                };
+                edit.selection_anchor = if shift {
+                    Some(edit.selection_anchor.unwrap_or(old_cursor))
+                } else {
+                    None
+                };
+            }
+            "home" => {
+                edit.cursor = 0;
+                edit.selection_anchor = if shift {
+                    Some(edit.selection_anchor.unwrap_or(old_cursor))
+                } else {
+                    None
+                };
+            }
+            "end" => {
+                edit.cursor = edit.text.len();
+                edit.selection_anchor = if shift {
+                    Some(edit.selection_anchor.unwrap_or(old_cursor))
+                } else {
+                    None
+                };
+            }
+            "backspace" => {
+                if !edit.delete_selection() && edit.cursor > 0 {
+                    let prev = prev_char_boundary(&edit.text, edit.cursor);
+                    edit.text.replace_range(prev..edit.cursor, "");
+                    edit.cursor = prev;
+                }
+                edit.selection_anchor = None;
+            }
+            "delete" => {
+                if !edit.delete_selection() && edit.cursor < edit.text.len() {
+                    let next = next_char_boundary(&edit.text, edit.cursor);
+                    edit.text.replace_range(edit.cursor..next, "");
+                }
+                edit.selection_anchor = None;
+            }
+            _ => {
+                let mut chars = key.chars();
+                if let (Some(ch), None) = (chars.next(), chars.next()) {
+                    if !ch.is_control() {
+                        let mut buf = [0u8; 4];
+                        edit.insert_text(ch.encode_utf8(&mut buf));
+                    } else {
+                        changed = false;
+                    }
+                } else {
+                    changed = false;
+                }
+            }
+        }
+        if changed {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn commit_address_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(edit) = self.address_edit.as_ref() else {
+            return;
+        };
+        let mut raw = edit.text.trim().to_string();
+        if raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"') {
+            raw = raw[1..raw.len() - 1].to_string();
+        }
+        if raw.is_empty() {
+            self.address_edit = None;
+            cx.notify();
+            return;
+        }
+        // Expand %ENV% variables when present (e.g. %USERPROFILE%\Desktop).
+        if raw.contains('%') {
+            let expanded = expand_environment_variables(&raw);
+            if !expanded.is_empty() {
+                raw = expanded;
+            }
+        }
+        let mut target = PathBuf::from(&raw);
+        if raw.len() == 2 && raw.ends_with(':') && raw.as_bytes()[0].is_ascii_alphabetic() {
+            target = PathBuf::from(format!("{}\\", raw));
+        } else if (raw.starts_with('\\') || raw.starts_with('/')) && !raw.starts_with("\\\\") {
+            // Root-relative path: resolve against the current drive.
+            let drive = match &self.active_tab().location {
+                Location::Fs(path) => path
+                    .components()
+                    .next()
+                    .map(|c| c.as_os_str().to_string_lossy().to_string())
+                    .filter(|c| c.ends_with(':'))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            if !drive.is_empty() {
+                target = PathBuf::from(format!("{}{}", drive, raw));
+            }
+        }
+        if !target.is_absolute() {
+            match self.current_location() {
+                Location::Fs(base) => target = base.join(target),
+                _ => {
+                    self.status_text = SharedString::from(format!("Path not found: {}", raw));
+                    cx.notify();
+                    return;
+                }
+            }
+        }
+        if target.is_dir() {
+            self.address_edit = None;
+            self.navigate_to(target, cx);
+            return;
+        }
+        if target.is_file() {
+            if archive::is_zip_path(&target) {
+                self.address_edit = None;
+                self.open_zip_archive(target, cx);
+                return;
+            }
+            if let Some(parent) = target.parent().map(|p| p.to_path_buf()) {
+                if parent.is_dir() {
+                    self.address_edit = None;
+                    self.status_text = SharedString::from(format!("Opened {}", parent.display()));
+                    self.navigate_to(parent, cx);
+                    self.reveal_created_entry(&target, cx);
+                    return;
+                }
+            }
+        }
+        self.status_text = SharedString::from(format!("Path not found: {}", raw));
         cx.notify();
     }
 

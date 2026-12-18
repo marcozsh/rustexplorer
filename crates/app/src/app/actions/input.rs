@@ -40,6 +40,20 @@ impl FinderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self
+            .address_edit
+            .as_ref()
+            .is_some_and(|edit| edit.drag_anchor.is_some())
+        {
+            if event.pressed_button == Some(gpui::MouseButton::Left) {
+                let window_x = event.position.x / px(1.);
+                self.address_mouse_drag(window_x, window, cx);
+            } else if let Some(edit) = self.address_edit.as_mut() {
+                edit.drag_anchor = None;
+                cx.notify();
+            }
+            return;
+        }
         if self.window_drag.is_some() {
             // Keep dragging even if the pointer crosses into a non-client area
             // (GPUI reports `pressed_button: None` for those moves); the drag
@@ -212,6 +226,12 @@ impl FinderView {
     ) {
         if event.button != gpui::MouseButton::Left {
             return;
+        }
+        if let Some(edit) = self.address_edit.as_mut() {
+            if edit.drag_anchor.take().is_some() {
+                cx.notify();
+                return;
+            }
         }
         if let Some(drag) = self.window_drag.take() {
             // Snap actions resize/maximize the window. Run them from a task (after this
@@ -478,6 +498,15 @@ impl FinderView {
             return;
         }
 
+        if self.address_edit.is_some() {
+            let key_owned = key.clone();
+            let control = modifiers.control;
+            let alt = modifiers.alt;
+            let shift = modifiers.shift;
+            self.on_address_key(&key_owned, control, alt, shift, cx);
+            return;
+        }
+
         // Rename input active
         if self.rename_state.active {
             if key == "enter" {
@@ -609,6 +638,10 @@ impl FinderView {
                     cx.notify();
                     return;
                 }
+                "l" => {
+                    self.begin_address_edit(cx);
+                    return;
+                }
                 "z" => {
                     self.do_undo(cx);
                     return;
@@ -661,6 +694,10 @@ impl FinderView {
                 }
                 "up" => {
                     self.navigate_to_parent(cx);
+                    return;
+                }
+                "d" => {
+                    self.begin_address_edit(cx);
                     return;
                 }
                 "enter" => {

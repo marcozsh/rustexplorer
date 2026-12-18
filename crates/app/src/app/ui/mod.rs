@@ -83,6 +83,7 @@ impl Render for FinderView {
             .on_mouse_up(gpui::MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, window, cx| {
                 window.focus(&this.focus_handle);
+                this.address_edit = None;
                 this.pointer_on_item = false;
                 this.pointer_drag = None;
                 if this.search_focused {

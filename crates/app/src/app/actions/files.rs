@@ -1017,7 +1017,7 @@ impl FinderView {
 
     /// Select the newly created item and scroll just enough to make it visible
     /// (the list keeps its current scroll position for the rest).
-    fn reveal_created_entry(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+    pub(crate) fn reveal_created_entry(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
         let path_str = path.to_string_lossy().to_string();
         let Some(index) = self
             .cached_results

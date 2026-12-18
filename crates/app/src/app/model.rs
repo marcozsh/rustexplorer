@@ -192,69 +192,40 @@ impl Location {
     }
 }
 
-#[derive(Clone)]
-pub(crate) enum CrumbTarget {
-    Fs(PathBuf),
-    ZipRoot(PathBuf),
-    ZipDir(PathBuf, String),
-    Shell(Vec<ShellCrumb>),
-}
-
-pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<(String, CrumbTarget)> {
+pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<String> {
     let mut parts = Vec::new();
     match location {
         Location::Fs(path) => {
-            let mut acc = PathBuf::new();
             let mut prev_was_prefix = false;
             for component in path.components() {
                 let is_root_after_prefix =
                     prev_was_prefix && matches!(component, std::path::Component::RootDir);
                 prev_was_prefix = matches!(component, std::path::Component::Prefix(_));
-                acc.push(component);
                 if is_root_after_prefix {
                     // e.g. "C:\": keep the drive crumb as the single root entry.
                     continue;
                 }
-                parts.push((
-                    component.as_os_str().to_string_lossy().to_string(),
-                    CrumbTarget::Fs(acc.clone()),
-                ));
+                parts.push(component.as_os_str().to_string_lossy().to_string());
             }
         }
         Location::Zip { archive, inner_dir } => {
             if let Some(parent) = archive.parent() {
-                let mut acc = PathBuf::new();
                 for component in parent.components() {
-                    acc.push(component);
-                    parts.push((
-                        component.as_os_str().to_string_lossy().to_string(),
-                        CrumbTarget::Fs(acc.clone()),
-                    ));
+                    parts.push(component.as_os_str().to_string_lossy().to_string());
                 }
             }
             let archive_name = archive
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_else(|| archive.to_string_lossy().to_string());
-            parts.push((archive_name, CrumbTarget::ZipRoot(archive.clone())));
-            let mut acc_inner = String::new();
+            parts.push(archive_name);
             for part in inner_dir.split('/').filter(|part| !part.is_empty()) {
-                if !acc_inner.is_empty() {
-                    acc_inner.push('/');
-                }
-                acc_inner.push_str(part);
-                parts.push((
-                    part.to_string(),
-                    CrumbTarget::ZipDir(archive.clone(), acc_inner.clone()),
-                ));
+                parts.push(part.to_string());
             }
         }
         Location::Shell { crumbs } => {
-            for index in 0..crumbs.len() {
-                parts.push((
-                    crumbs[index].title.clone(),
-                    CrumbTarget::Shell(crumbs[..=index].to_vec()),
-                ));
+            for crumb in crumbs {
+                parts.push(crumb.title.clone());
             }
         }
     }
@@ -527,6 +498,59 @@ pub(crate) enum OperationMode {
 
 // ─── Rename / Create / Bulk Rename ───────────────────────────
 
+/// Inline editing state for the address bar (breadcrumb -> editable path).
+#[derive(Clone)]
+pub(crate) struct AddressEditState {
+    pub(crate) text: String,
+    pub(crate) cursor: usize,
+    /// Anchor of an extended selection; when it differs from `cursor` the
+    /// range in between is highlighted.
+    pub(crate) selection_anchor: Option<usize>,
+    /// Mouse drag anchor while the left button stays pressed.
+    pub(crate) drag_anchor: Option<usize>,
+    /// Horizontal scroll offset (px) of the editable text viewport.
+    pub(crate) scroll_offset: f32,
+}
+
+impl AddressEditState {
+    pub(crate) fn selection_range(&self) -> Option<(usize, usize)> {
+        let anchor = self.selection_anchor?;
+        let start = anchor.min(self.cursor);
+        let end = anchor.max(self.cursor);
+        (start < end).then_some((start, end))
+    }
+
+    pub(crate) fn clamp(&mut self) {
+        self.cursor = clamp_char_boundary(&self.text, self.cursor);
+        self.selection_anchor = self
+            .selection_anchor
+            .map(|anchor| clamp_char_boundary(&self.text, anchor));
+        self.drag_anchor = self
+            .drag_anchor
+            .map(|anchor| clamp_char_boundary(&self.text, anchor));
+    }
+
+    /// Remove the selected range, collapsing the caret to its start.
+    pub(crate) fn delete_selection(&mut self) -> bool {
+        if let Some((start, end)) = self.selection_range() {
+            self.text.replace_range(start..end, "");
+            self.cursor = start;
+            self.selection_anchor = None;
+            return true;
+        }
+        false
+    }
+
+    /// Replace the selected range (if any) with `insert` at the caret.
+    pub(crate) fn insert_text(&mut self, insert: &str) {
+        self.clamp();
+        self.delete_selection();
+        self.text.insert_str(self.cursor, insert);
+        self.cursor += insert.len();
+        self.selection_anchor = None;
+    }
+}
+
 pub(crate) struct RenameState {
     pub(crate) active: bool,
     pub(crate) target_path: String,
@@ -591,4 +615,38 @@ pub(crate) enum DialogKind {
     Rename,
     Create,
     BulkRename,
+}
+
+#[cfg(test)]
+mod address_edit_tests {
+    use super::*;
+
+    #[test]
+    fn address_edit_selection_and_insert() {
+        let mut state = AddressEditState {
+            text: "C:\\Users\\Test".to_string(),
+            cursor: "C:\\Users\\Test".len(),
+            selection_anchor: Some(0),
+            drag_anchor: None,
+            scroll_offset: 0.0,
+        };
+        assert_eq!(state.selection_range(), Some((0, state.text.len())));
+        state.insert_text("D:\\");
+        assert_eq!(state.text, "D:\\");
+        assert_eq!(state.cursor, 3);
+        assert_eq!(state.selection_anchor, None);
+
+        // Click places the caret inside, drag selects a range.
+        state.cursor = 0;
+        state.selection_anchor = None;
+        state.insert_text("ab");
+        assert_eq!(state.text, "abD:\\");
+        assert_eq!(state.cursor, 2);
+        state.selection_anchor = Some(0);
+        assert_eq!(state.selection_range(), Some((0, 2)));
+        assert!(state.delete_selection());
+        assert_eq!(state.text, "D:\\");
+        assert_eq!(state.cursor, 0);
+        assert_eq!(state.selection_range(), None);
+    }
 }

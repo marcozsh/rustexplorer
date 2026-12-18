@@ -124,7 +124,7 @@ pub(crate) fn build_preview_body(
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(gpui::rgb(0xffffff))
+                        .bg(theme.pdf_page_bg)
                         .rounded(px(6.))
                         .overflow_hidden()
                         .child(

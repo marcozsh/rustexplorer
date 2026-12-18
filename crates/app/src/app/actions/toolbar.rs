@@ -27,9 +27,9 @@ impl FinderView {
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: true,
-                        name: String::new(),
-                        cursor: 0,
+                        input: TextInputState::default(),
                     });
+                    self.caret_visible = true;
                 }
             }
             ToolbarAction::NewFile => {
@@ -42,9 +42,9 @@ impl FinderView {
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: false,
-                        name: String::new(),
-                        cursor: 0,
+                        input: TextInputState::default(),
                     });
+                    self.caret_visible = true;
                 }
             }
             ToolbarAction::Cut => self.copy_selection(true, cx),

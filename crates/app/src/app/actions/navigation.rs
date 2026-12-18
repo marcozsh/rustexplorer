@@ -68,6 +68,7 @@ impl FinderView {
                 }
                 result
             }
+            Location::Settings => Vec::new(),
         };
 
         let can_go_up = match &location {
@@ -76,6 +77,7 @@ impl FinderView {
                 !inner_dir.is_empty() || archive.parent().is_some()
             }
             Location::Shell { crumbs } => crumbs.len() > 1,
+            Location::Settings => false,
         };
         if can_go_up {
             entries.insert(
@@ -274,11 +276,11 @@ impl FinderView {
     }
 
     pub(crate) fn search_current_listing(&self) -> Vec<rustexplorer_common::FileEntry> {
-        if self.search_input.is_empty() {
+        if self.search_input.text.is_empty() {
             return self.current_listing.clone();
         }
         let mut engine = SearchEngine::new();
-        let (query, filters) = SearchEngine::parse_query(&self.search_input);
+        let (query, filters) = SearchEngine::parse_query(&self.search_input.text);
         let results = engine.search_entries(&self.current_listing, &query, &filters, 500);
         results
             .into_iter()
@@ -288,10 +290,10 @@ impl FinderView {
     }
 
     pub(crate) fn update_search_results(&mut self) {
-        if self.search_input == self.last_search_query {
+        if self.search_input.text == self.last_search_query {
             return;
         }
-        self.last_search_query = self.search_input.clone();
+        self.last_search_query = self.search_input.text.clone();
         self.cached_results = self.search_current_listing();
         self.clear_thumbnail_cache();
         self.scroll_left_to_top();
@@ -299,17 +301,12 @@ impl FinderView {
 
     pub(crate) fn clear_search(&mut self) {
         self.search_input.clear();
-        self.search_cursor = 0;
-        self.search_cursor_visible = true;
+        self.caret_visible = true;
         self.update_search_results();
     }
 
-    // ─── Navigation ───────────────────────────────────────────
-
     pub(crate) fn reset_search(&mut self) {
         self.search_input.clear();
-        self.search_cursor = 0;
-        self.search_cursor_visible = true;
         self.last_search_query.clear();
         self.search_focused = false;
         if self.preview_visible {
@@ -323,6 +320,11 @@ impl FinderView {
 
     pub(crate) fn navigate_to_location(&mut self, location: Location, cx: &mut Context<Self>) {
         self.address_edit = None;
+        self.settings_start_edit = None;
+        self.settings_error = None;
+        if location != Location::Settings {
+            self.last_browsing_location = location.clone();
+        }
         self.clear_thumbnail_cache();
         self.active_tab_mut().navigate_to_location(location);
         self.reset_search();
@@ -422,6 +424,7 @@ impl FinderView {
                 .map(|crumb| crumb.title.as_str())
                 .collect::<Vec<_>>()
                 .join(" > "),
+            Location::Settings => String::new(),
         }
     }
 
@@ -432,280 +435,12 @@ impl FinderView {
             return;
         }
         let text = self.current_address_text();
-        let cursor = text.len();
         self.search_focused = false;
-        self.search_cursor_visible = true;
-        self.address_caret_visible = true;
-        self.address_edit = Some(AddressEditState {
-            text,
-            cursor,
-            selection_anchor: Some(0),
-            drag_anchor: None,
-            scroll_offset: 0.0,
-        });
+        self.search_input.selection_anchor = None;
+        self.search_input.drag_anchor = None;
+        self.caret_visible = true;
+        self.address_edit = Some(TextInputState::selected_all(text));
         cx.notify();
-    }
-
-    /// Handle a left click inside the address bar: first click enters edit mode
-    /// (select all); later clicks place the caret or start a mouse drag selection.
-    pub(crate) fn address_mouse_down(
-        &mut self,
-        window_x: f32,
-        shift: bool,
-        click_count: usize,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.address_caret_visible = true;
-        if self.address_edit.is_none() {
-            self.begin_address_edit(cx);
-            return;
-        }
-        let viewport_width = window.viewport_size().width / px(1.);
-        let Some(edit) = self.address_edit.as_mut() else {
-            return;
-        };
-        edit.clamp();
-        if click_count >= 2 {
-            edit.selection_anchor = Some(0);
-            edit.cursor = edit.text.len();
-            edit.scroll_offset = 0.0;
-            edit.drag_anchor = None;
-            cx.notify();
-            return;
-        }
-        let old_cursor = edit.cursor;
-        let index = address_index_for_x(
-            window,
-            &edit.text,
-            edit.scroll_offset,
-            window_x,
-            viewport_width,
-        );
-        edit.cursor = index;
-        if shift {
-            edit.selection_anchor = Some(edit.selection_anchor.unwrap_or(old_cursor));
-        } else {
-            edit.selection_anchor = None;
-        }
-        edit.drag_anchor = Some(index);
-        cx.notify();
-    }
-
-    /// Extend a mouse-drag selection while the left button is held.
-    pub(crate) fn address_mouse_drag(
-        &mut self,
-        window_x: f32,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.address_caret_visible = true;
-        let viewport_width = window.viewport_size().width / px(1.);
-        let Some(edit) = self.address_edit.as_mut() else {
-            return;
-        };
-        let Some(anchor) = edit.drag_anchor else {
-            return;
-        };
-        let visible_width = address_visible_width(viewport_width);
-        let index = if window_x <= ADDRESS_TEXT_LEFT - 4.0 {
-            0
-        } else if window_x >= ADDRESS_TEXT_LEFT + visible_width + 4.0 {
-            edit.text.len()
-        } else {
-            address_index_for_x(
-                window,
-                &edit.text,
-                edit.scroll_offset,
-                window_x,
-                viewport_width,
-            )
-        };
-        if edit.cursor != index {
-            edit.cursor = index;
-            edit.selection_anchor = (index != anchor).then_some(anchor);
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn on_address_key(
-        &mut self,
-        key: &str,
-        control: bool,
-        alt: bool,
-        shift: bool,
-        cx: &mut Context<Self>,
-    ) {
-        self.address_caret_visible = true;
-        if key == "escape" {
-            self.address_edit = None;
-            cx.notify();
-            return;
-        }
-        if key == "enter" {
-            self.commit_address_edit(cx);
-            return;
-        }
-        if control {
-            match key.to_lowercase().as_str() {
-                "a" | "l" => {
-                    if let Some(edit) = self.address_edit.as_mut() {
-                        edit.clamp();
-                        edit.selection_anchor = Some(0);
-                        edit.cursor = edit.text.len();
-                        edit.scroll_offset = 0.0;
-                        cx.notify();
-                    }
-                }
-                "c" => {
-                    let Some(copy) = self.address_edit.as_ref().map(|edit| {
-                        edit.selection_range()
-                            .map(|(start, end)| edit.text[start..end].to_string())
-                            .unwrap_or_else(|| edit.text.clone())
-                    }) else {
-                        return;
-                    };
-                    if !copy.is_empty() {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy));
-                        self.status_text = SharedString::from("Address copied");
-                        cx.notify();
-                    }
-                }
-                "x" => {
-                    let Some(cut) = self.address_edit.as_mut().and_then(|edit| {
-                        edit.clamp();
-                        let (start, end) = edit.selection_range()?;
-                        let selected = edit.text[start..end].to_string();
-                        edit.delete_selection();
-                        Some(selected)
-                    }) else {
-                        return;
-                    };
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(cut));
-                    self.status_text = SharedString::from("Address cut");
-                    cx.notify();
-                }
-                "v" => {
-                    let pasted = cx.read_from_clipboard().and_then(|item| item.text());
-                    if let Some(mut pasted) = pasted {
-                        pasted = pasted
-                            .trim_end_matches(['\r', '\n'])
-                            .lines()
-                            .next()
-                            .unwrap_or("")
-                            .to_string();
-                        if pasted.len() >= 2 && pasted.starts_with('"') && pasted.ends_with('"') {
-                            pasted = pasted[1..pasted.len() - 1].to_string();
-                        }
-                        if !pasted.is_empty() {
-                            if let Some(edit) = self.address_edit.as_mut() {
-                                edit.insert_text(&pasted);
-                                cx.notify();
-                            }
-                        }
-                    }
-                }
-                "left" | "right" => {
-                    let Some(edit) = self.address_edit.as_mut() else {
-                        return;
-                    };
-                    edit.clamp();
-                    let old = edit.cursor;
-                    let next = if key.eq_ignore_ascii_case("left") {
-                        address_word_left(&edit.text, old)
-                    } else {
-                        address_word_right(&edit.text, old)
-                    };
-                    edit.cursor = next;
-                    edit.selection_anchor = if shift {
-                        Some(edit.selection_anchor.unwrap_or(old))
-                    } else {
-                        None
-                    };
-                    cx.notify();
-                }
-                _ => {}
-            }
-            return;
-        }
-        if alt {
-            return;
-        }
-        let Some(edit) = self.address_edit.as_mut() else {
-            return;
-        };
-        edit.clamp();
-        let old_cursor = edit.cursor;
-        let mut changed = true;
-        match key {
-            "left" | "right" => {
-                if !shift {
-                    if let Some((start, end)) = edit.selection_range() {
-                        edit.cursor = if key == "left" { start } else { end };
-                        edit.selection_anchor = None;
-                        cx.notify();
-                        return;
-                    }
-                }
-                edit.cursor = if key == "left" {
-                    prev_char_boundary(&edit.text, old_cursor)
-                } else {
-                    next_char_boundary(&edit.text, old_cursor)
-                };
-                edit.selection_anchor = if shift {
-                    Some(edit.selection_anchor.unwrap_or(old_cursor))
-                } else {
-                    None
-                };
-            }
-            "home" => {
-                edit.cursor = 0;
-                edit.selection_anchor = if shift {
-                    Some(edit.selection_anchor.unwrap_or(old_cursor))
-                } else {
-                    None
-                };
-            }
-            "end" => {
-                edit.cursor = edit.text.len();
-                edit.selection_anchor = if shift {
-                    Some(edit.selection_anchor.unwrap_or(old_cursor))
-                } else {
-                    None
-                };
-            }
-            "backspace" => {
-                if !edit.delete_selection() && edit.cursor > 0 {
-                    let prev = prev_char_boundary(&edit.text, edit.cursor);
-                    edit.text.replace_range(prev..edit.cursor, "");
-                    edit.cursor = prev;
-                }
-                edit.selection_anchor = None;
-            }
-            "delete" => {
-                if !edit.delete_selection() && edit.cursor < edit.text.len() {
-                    let next = next_char_boundary(&edit.text, edit.cursor);
-                    edit.text.replace_range(edit.cursor..next, "");
-                }
-                edit.selection_anchor = None;
-            }
-            _ => {
-                let mut chars = key.chars();
-                if let (Some(ch), None) = (chars.next(), chars.next()) {
-                    if !ch.is_control() {
-                        let mut buf = [0u8; 4];
-                        edit.insert_text(ch.encode_utf8(&mut buf));
-                    } else {
-                        changed = false;
-                    }
-                } else {
-                    changed = false;
-                }
-            }
-        }
-        if changed {
-            cx.notify();
-        }
     }
 
     pub(crate) fn commit_address_edit(&mut self, cx: &mut Context<Self>) {
@@ -944,11 +679,7 @@ impl FinderView {
     // ─── Preview ──────────────────────────────────────────────
 
     pub(crate) fn save_view_mode(&self) {
-        let mut settings = load_app_settings();
-        settings.view_mode = Some(self.view_mode);
-        if let Err(error) = save_app_settings(&settings) {
-            tracing::warn!("Failed to save view mode: {}", error);
-        }
+        self.persist_settings();
     }
 
     pub(crate) fn set_view_mode(&mut self, mode: ViewMode) {

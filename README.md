@@ -39,7 +39,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
 - **Productividad**: pestañas, historial atrás/adelante/subir, barra de direcciones editable (clic para escribir o copiar la ruta; `Ctrl+L` / `Alt+D`), búsqueda difusa con filtros (`ext:`, `size:`, `type:`), búsqueda de contenido, orden persistente, renombrado masivo, etiquetas de color persistentes, copias con nombres únicos y deshacer/rehacer básico.
 - **ZIP como carpeta virtual**: entra en archivos `.zip` como si fueran carpetas, navega subcarpetas y extrae todo o solo una selección, con protección contra rutas inseguras.
 - **Drag & drop completo**: dentro de la app, entre paneles, hacia favoritos de la barra lateral, hacia/desde el Explorador y otros programas (OLE nativo), y entre PC y teléfono.
-- **Interfaz GPU moderna y coherente**: tema oscuro ArchDark, fuentes e iconos de Windows 11, lista y cuadrícula virtualizadas.
+- **Interfaz GPU moderna y coherente**: temas **oscuro** y **claro** (o **System** para seguir el tema de Windows), fuentes e iconos de Windows 11, lista y cuadrícula virtualizadas.
 - **Código abierto (MIT)** en Rust + GPUI: ligero, auditable y fácil de extender.
 
 ### RustExplorer vs. Explorador de Windows
@@ -54,7 +54,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
 | Renombrado masivo y búsqueda de contenido | Integrados | Requiere extensión o PowerShell |
 | Vista previa con `Space` + PDF paginado | Integrada | Panel de vista previa más limitado / PDF sin paginación integrada |
 | Zip explorable con extracción selectiva | Sí | Sí |
-| Interfaz GPU y tema oscuro | Sí | Sí (según versión) |
+| Interfaz GPU y temas oscuro/claro/sistema | Sí | Sí (tema oscuro/claro, según versión) |
 | Código abierto y extensible | MIT | Propietario |
 
 > El Explorador de Windows sigue teniendo ventajas en integración profunda con el sistema (búsqueda indexada global, cuentas de nube, accesos de red, compartición y configuración de Windows). RustExplorer está enfocado en **navegación diaria rápida, control y ligereza**, no en reemplazar todos los servicios del sistema.
@@ -91,13 +91,15 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
   - Historial atrás/adelante.
   - Barra lateral de favoritos y unidades. Las carpetas se pueden anclar desde el menú contextual (**Pin to sidebar**, se inserta al inicio) o arrastrándolas desde la lista/cuadrícula hasta la posición deseada en la barra lateral.
   - Las carpetas ancladas se guardan en `%LOCALAPPDATA%\RustExplorer\pinned.json` (persisten entre sesiones), se pueden **quitar** con la `✕` de cada elemento o con **Remove from sidebar** en el menú contextual, y se pueden **reposicionar** arrastrándolas dentro de la barra lateral (se muestra una línea de inserción).
+  - Al final de la barra lateral hay un botón **Settings** que abre una pestaña de configuración (con su propio icono de engranaje en la barra de pestañas). Allí se puede elegir el **tema** (**Light**, **Dark** o **System**: al iniciar detecta el tema de Windows y, en modo System, lo sigue si cambia mientras la app está abierta) y la **carpeta de inicio** (la que se abre al iniciar sin argumento de ruta; se puede escribir/pegar una ruta, usar la carpeta Home o restaurar el valor por defecto). Los cambios se guardan automáticamente en `settings.json`.
+  - **Campos de texto estándar**: la barra de direcciones editable, el buscador, el campo de carpeta de inicio en Settings y los diálogos (renombrar, crear, bulk rename y búsqueda de contenido) usan el mismo componente de entrada: cursor parpadeante, selección visible con el mouse (clic y arrastre), flechas/`Home`/`End` (con `Shift` para seleccionar), `Ctrl+A/C/X/V` y `Backspace`/`Delete`.
   - Las **unidades de disco** de la barra lateral muestran la etiqueta de la unidad, una barra de uso y el espacio libre/total (formato `187 GB free of 931 GB`, como el Explorador de Windows).
   - Las **unidades y dispositivos conectados** se detectan automáticamente al enchufar/desenchufar un USB o un teléfono (igual que el Explorador de Windows): las unidades nuevas aparecen como tiles con su barra de uso y desaparecen al desconectarlas; los teléfonos/dispositivos MTP sin letra de unidad se muestran con icono de teléfono en la barra lateral y se navegan **dentro de RustExplorer** (como una ubicación virtual: dispositivo → almacenamiento → carpetas/archivos, con breadcrumb, atrás/adelante/subir, pestañas, búsqueda/orden, vista previa y apertura de archivos mediante una copia temporal en caché). En el teléfono se pueden **crear carpetas, renombrar, eliminar, copiar/cortar/pegar y arrastrar y soltar** archivos y carpetas tanto dentro del dispositivo como entre el PC y el teléfono (arrastrando hacia/desde una carpeta o el panel, o usando la barra lateral; por defecto copia entre PC y teléfono y mueve dentro del mismo dispositivo/volumen, con Ctrl para copiar y Shift para mover).
 - **Búsqueda en la carpeta actual**:
   - Filtra el listado del directorio abierto (sin consultar otros discos ni índices globales).
   - Búsqueda difusa por nombre con `nucleo-matcher`.
   - Filtros: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
-  - Cursor parpadeante y edición con flechas, `Home`, `End`, `Backspace` y `Delete`.
+  - Cursor parpadeante, selección con el mouse y edición con flechas, `Home`, `End`, `Shift`, `Ctrl+A/C/X/V`, `Backspace` y `Delete`.
   - La barra pierde foco al hacer clic en un archivo o en el área de trabajo, para que `Space` (vista previa) y `Enter` funcionen aunque haya un filtro de búsqueda activo.
 - **Selección múltiple**:
   - Clic normal selecciona un solo elemento.
@@ -137,7 +139,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
   - Información de carpetas, archivos binarios y errores.
   - El panel se actualiza automáticamente al cambiar la selección.
   - **Panel redimensionable**: arrastra el borde izquierdo del panel de vista previa con el mouse para cambiar su ancho.
-- **Tema oscuro** opaco.
+- **Temas oscuro y claro** (configurables en **Settings**, con opción **System** para detectar/seguir el tema de Windows).
 
 - **Arrastrar y soltar (drag & drop)**:
   - **Dentro de la app**: arrastra uno o varios elementos (si el elemento bajo el cursor no estaba seleccionado, se selecciona solo) a una carpeta de la lista o de la cuadrícula, al área vacía de un panel (mueve a la carpeta actual de ese panel), a la fila `..` (carpeta padre) o a un favorito/unidad de la barra lateral. Al arrastrar un único directorio sobre la barra lateral, soltarlo en el centro de una fila de favorito o unidad lo mueve/copia dentro de esa carpeta, mientras que soltarlo en los bordes superior/inferior de una fila (o en la cabecera/zonas vacías) lo ancla como favorito en la posición más cercana indicada por la línea de inserción; los archivos o selecciones múltiples soltados sobre un favorito/unidad se mueven o copian dentro de ella.
@@ -165,7 +167,7 @@ cargo run --release
 cargo build --release
 ```
 
-> **Datos y persistencia:** los datos de la app viven en `%LOCALAPPDATA%\RustExplorer` (independiente del directorio de trabajo y de dónde esté el `.exe`): `pinned.json` (favoritos anclados), `tags.json` (etiquetas de color), `settings.json` (preferencias de interfaz, actualmente la vista Details/Large icons) y `thumbnails\` (miniaturas). Las versiones anteriores guardaban además `index.cache` + `index.root`; se eliminan automáticamente al iniciar la versión actual (ya no se construye un índice recursivo del árbol de carpetas). La primera vez que se ejecute esta versión desde una carpeta que todavía tenga los archivos viejos en el CWD (`.rustexplorer_pinned.json`, `.rustexplorer_tags.json` o los `.finder_*.json`), se migran automáticamente a `%LOCALAPPDATA%\RustExplorer`.
+> **Datos y persistencia:** los datos de la app viven en `%LOCALAPPDATA%\RustExplorer` (independiente del directorio de trabajo y de dónde esté el `.exe`): `pinned.json` (favoritos anclados), `tags.json` (etiquetas de color), `settings.json` (preferencias de interfaz: vista Details/Large icons, tema Light/Dark/System y carpeta de inicio) y `thumbnails\` (miniaturas). Las versiones anteriores guardaban además `index.cache` + `index.root`; se eliminan automáticamente al iniciar la versión actual (ya no se construye un índice recursivo del árbol de carpetas). La primera vez que se ejecute esta versión desde una carpeta que todavía tenga los archivos viejos en el CWD (`.rustexplorer_pinned.json`, `.rustexplorer_tags.json` o los `.finder_*.json`), se migran automáticamente a `%LOCALAPPDATA%\RustExplorer`.
 >
 > **Carpeta inicial:** sin argumentos se usa el directorio de trabajo (`current_dir`); también se puede pasar una carpeta o un `.zip` como primer argumento (`rustexplorer.exe "C:\carpeta"`).
 
@@ -258,7 +260,7 @@ RustExplorer/
             ├── icons.rs       # Iconos de shell y miniaturas PNG
             ├── pdf.rs         # Renderizado de PDF
             ├── thumbs.rs      # Worker pool y caché de miniaturas
-            └── theme.rs       # Tema oscuro
+            └── theme.rs       # Paletas oscura y clara
 ```
 
 ## Arquitectura

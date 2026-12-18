@@ -30,7 +30,7 @@ impl FinderView {
                         .h(px(height))
                         .border_1()
                         .border_color(theme.accent)
-                        .bg(gpui::rgba(0xE6394626))
+                        .bg(theme.selection_bg)
                         .rounded(px(2.))
                         .into_any_element(),
                 );
@@ -254,9 +254,9 @@ impl FinderView {
                         .left(px(282.))
                         .id("toolbar-menu-panel")
                         .w(px(200.))
-                        .bg(gpui::rgb(0x2b2b2b))
+                        .bg(theme.menu_bg)
                         .border_1()
-                        .border_color(x_border_color())
+                        .border_color(theme.chrome_border)
                         .rounded(px(8.))
                         .shadow_lg()
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
@@ -275,7 +275,7 @@ impl FinderView {
                                 .pb(px(4.))
                                 .font_family(X_UI_FONT)
                                 .text_size(px(11.))
-                                .text_color(x_text_dim())
+                                .text_color(theme.chrome_text_dim)
                                 .child("Sort by"),
                         )
                         .child(x_option_menu_item(
@@ -336,6 +336,7 @@ impl FinderView {
         &mut self,
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
+        let theme = self.theme;
         if self.sort_menu_visible {
             return self.render_sort_menu(cx);
         }
@@ -402,9 +403,9 @@ impl FinderView {
                         .left(px(panel_x))
                         .id("toolbar-menu-panel")
                         .w(px(panel_w))
-                        .bg(gpui::rgb(0x2b2b2b))
+                        .bg(theme.menu_bg)
                         .border_1()
-                        .border_color(x_border_color())
+                        .border_color(theme.chrome_border)
                         .rounded(px(8.))
                         .shadow_lg()
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
@@ -423,14 +424,12 @@ impl FinderView {
                                 .pb(px(4.))
                                 .font_family(X_UI_FONT)
                                 .text_size(px(11.))
-                                .text_color(x_text_dim())
+                                .text_color(theme.chrome_text_dim)
                                 .child(title),
                         )
-                        .children(
-                            items.into_iter().map(|(glyph, label, action)| {
-                                x_menu_item(glyph, label, action, cx)
-                            }),
-                        ),
+                        .children(items.into_iter().map(|(glyph, label, action)| {
+                            x_menu_item(glyph, label, action, &theme, cx)
+                        })),
                 )
                 .into_any_element(),
         )
@@ -1012,21 +1011,28 @@ impl FinderView {
     }
 
     /// Rename / create / bulk rename / content search dialogs.
-    pub(crate) fn render_dialogs(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+    pub(crate) fn render_dialogs(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
         let theme = &self.theme;
+        let caret_visible = self.caret_visible;
         let mut out: Vec<gpui::AnyElement> = Vec::new();
 
         if self.rename_state.active {
-            let rename_display =
-                render_with_cursor(&self.rename_state.new_name, self.rename_state.cursor);
             out.push(
                 dialog_overlay(
                     "Rename",
-                    rename_display,
+                    &self.rename_state.input,
+                    InputKind::Rename,
+                    "Enter name...",
+                    caret_visible,
                     "OK (Enter)",
                     "Cancel (Esc)",
                     DialogKind::Rename,
                     theme,
+                    window,
                     cx,
                 )
                 .into_any_element(),
@@ -1034,21 +1040,23 @@ impl FinderView {
         }
 
         if let Some(input) = self.create_input.as_ref() {
-            let (is_dir, name, cursor) = (input.is_dir, input.name.clone(), input.cursor);
-            let label = if is_dir { "New folder" } else { "New file" };
-            let display = if name.is_empty() {
-                "Enter name...\u{258E}".to_string()
+            let label = if input.is_dir {
+                "New folder"
             } else {
-                render_with_cursor(&name, cursor)
+                "New file"
             };
             out.push(
                 dialog_overlay(
                     label,
-                    display,
+                    &input.input,
+                    InputKind::Create,
+                    "Enter name...",
+                    caret_visible,
                     "Create (Enter)",
                     "Cancel (Esc)",
                     DialogKind::Create,
                     theme,
+                    window,
                     cx,
                 )
                 .into_any_element(),
@@ -1056,21 +1064,18 @@ impl FinderView {
         }
 
         if self.bulk_rename.active {
-            let pattern = self.bulk_rename.pattern.clone();
-            let cursor = self.bulk_rename.cursor;
-            let display = if pattern.is_empty() {
-                "Pattern...\u{258E}".to_string()
-            } else {
-                render_with_cursor(&pattern, cursor)
-            };
             out.push(
                 dialog_overlay(
                     "Bulk Rename (find)",
-                    display,
+                    &self.bulk_rename.input,
+                    InputKind::BulkRename,
+                    "Pattern...",
+                    caret_visible,
                     "Rename (Enter)",
                     "Cancel (Esc)",
                     DialogKind::BulkRename,
                     theme,
+                    window,
                     cx,
                 )
                 .into_any_element(),
@@ -1078,14 +1083,21 @@ impl FinderView {
         }
 
         if self.content_search.active {
-            let query = self.content_search.query.clone();
-            let cursor = self.content_search.cursor;
             let results = self.content_search.results.clone();
-            let display = if query.is_empty() {
-                "Search text...\u{258E}".to_string()
-            } else {
-                render_with_cursor(&query, cursor)
-            };
+            let editor = render_text_input_content(
+                &self.content_search.input,
+                InputKind::ContentSearch,
+                true,
+                caret_visible,
+                "Search text...",
+                theme.text_primary,
+                theme.chrome_text_dim,
+                theme.bg_primary,
+                460.0,
+                theme,
+                window,
+                cx,
+            );
             out.push(
                 div()
                     .absolute()
@@ -1125,15 +1137,17 @@ impl FinderView {
                             )
                             .child(
                                 div()
+                                    .w_full()
+                                    .h(px(32.))
                                     .bg(theme.bg_primary)
                                     .border_1()
-                                    .border_color(theme.border)
+                                    .border_color(theme.accent)
                                     .rounded(px(4.))
-                                    .px_2()
-                                    .py_1()
-                                    .text_sm()
-                                    .text_color(theme.text_primary)
-                                    .child(display),
+                                    .px(px(8.))
+                                    .flex()
+                                    .items_center()
+                                    .overflow_hidden()
+                                    .child(editor),
                             )
                             .when(!results.is_empty(), |this| {
                                 this.child(
@@ -1292,7 +1306,7 @@ impl FinderView {
         if let Some(menu) = self.render_sidebar_menu(window, cx) {
             out.push(menu);
         }
-        out.extend(self.render_dialogs(cx));
+        out.extend(self.render_dialogs(window, cx));
         out
     }
 }

@@ -259,7 +259,7 @@ impl FinderView {
         };
         let drop_hover = self.drag_hover_folder(&path);
         let bg_color = if drop_hover {
-            gpui::rgba(0xE6394640)
+            theme.selection_bg
         } else if is_selected {
             theme.bg_tertiary
         } else {
@@ -481,7 +481,7 @@ impl FinderView {
             let middle_path = path.clone();
             let drop_hover = self.drag_hover_folder(&path);
             let bg_color = if drop_hover {
-                gpui::rgba(0xE6394640)
+                theme.selection_bg
             } else if is_selected {
                 theme.bg_tertiary
             } else {
@@ -690,7 +690,7 @@ impl FinderView {
         };
         let drop_hover = self.drag_hover_folder(&path);
         let bg_color = if drop_hover {
-            gpui::rgba(0xE6394640)
+            theme.selection_bg
         } else if is_selected {
             theme.bg_tertiary
         } else {

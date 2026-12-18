@@ -3,6 +3,7 @@ use super::*;
 mod file_list;
 mod overlays;
 mod preview;
+mod settings;
 mod sidebar;
 mod top_bar;
 mod widgets;
@@ -23,7 +24,7 @@ impl Render for FinderView {
         let theme = self.theme;
         let total = self.cached_results.len();
         let selected = self.current_selected().len();
-        let count_text = if self.search_input.is_empty() {
+        let count_text = if self.search_input.text.is_empty() {
             format!("{} items", total)
         } else {
             format!("{} results", total)
@@ -64,12 +65,38 @@ impl Render for FinderView {
         self.last_grid_columns = grid_columns;
 
         // Build each section before assembling the tree (each helper borrows `self` in turn).
+        let is_settings = self.is_settings_tab();
         let top_bar = self.render_top_bar(window, cx);
-        let sidebar = self.render_sidebar(cx);
-        let left_list = self.build_left_list(is_grid, grid_columns, cx);
-        let right_list = self.build_right_list(cx);
-        let preview_elements = self.render_preview_panel(cx);
-        let overlays = self.render_overlays(window, cx);
+        let settings_page = if is_settings {
+            Some(self.render_settings_page(window, cx))
+        } else {
+            None
+        };
+        let sidebar = if is_settings {
+            None
+        } else {
+            Some(self.render_sidebar(cx))
+        };
+        let left_list = if is_settings {
+            None
+        } else {
+            Some(self.build_left_list(is_grid, grid_columns, cx))
+        };
+        let right_list = if is_settings {
+            None
+        } else {
+            Some(self.build_right_list(cx))
+        };
+        let preview_elements = if is_settings {
+            None
+        } else {
+            Some(self.render_preview_panel(cx))
+        };
+        let overlays = if is_settings {
+            None
+        } else {
+            Some(self.render_overlays(window, cx))
+        };
 
         div()
             .size_full()
@@ -88,9 +115,11 @@ impl Render for FinderView {
                 this.pointer_drag = None;
                 if this.search_focused {
                     this.search_focused = false;
-                    this.search_cursor_visible = true;
+                    this.search_input.selection_anchor = None;
+                    this.search_input.drag_anchor = None;
                     cx.notify();
                 }
+                this.caret_visible = true;
             }))
             .on_mouse_down(gpui::MouseButton::Right, cx.listener(Self::on_right_click))
             .on_drop::<gpui::ExternalPaths>({
@@ -106,10 +135,13 @@ impl Render for FinderView {
             })
             // ─── Top bar (tabs + navigation/address/search + command bar) ───
             .child(top_bar)
+            .when_some(settings_page, |this, page| this.child(page))
+            .when(!is_settings, |this| {
+                this
             // ─── Main content ─────────────────────────────
             .child(
                 div().flex_1().min_h(px(0.)).min_w(px(0.)).flex()
-                    .child(sidebar)
+                    .child(sidebar.unwrap())
                     // Left pane
                     .child(
                         div().flex_1().min_w(px(0.)).min_h(px(0.)).flex().flex_col()
@@ -137,7 +169,7 @@ impl Render for FinderView {
                                         this.open_empty_context_menu_at(event, ActivePane::Left, cx);
                                         cx.stop_propagation();
                                     }))
-                                    .child(left_list)
+                                    .child(left_list.unwrap())
                             )
                     )
                     // Right pane
@@ -193,12 +225,12 @@ impl Render for FinderView {
                                                 this.open_empty_context_menu_at(event, ActivePane::Right, cx);
                                                 cx.stop_propagation();
                                             }))
-                                            .child(right_list)
+                                            .child(right_list.unwrap())
                                     )
                             )
                     })
                     // Preview panel
-                    .children(preview_elements)
+                    .children(preview_elements.unwrap())
             )
             // ─── Status bar ───────────────────────────────
             .child(
@@ -212,10 +244,11 @@ impl Render for FinderView {
                             .child(if selected > 0 { format!("{} selected", selected) } else { String::new() }))
                         .child(div().text_color(if has_clipboard { theme.accent } else { theme.text_secondary }).text_xs()
                             .child(if has_clipboard { "📋" } else { "" }))
-                        .child(div().text_color(if self.search_input.is_empty() { theme.text_secondary } else { theme.accent }).text_xs()
-                            .child(if self.search_input.is_empty() { "Ready" } else { "Searching..." })))
+                        .child(div().text_color(if self.search_input.text.is_empty() { theme.text_secondary } else { theme.accent }).text_xs()
+                            .child(if self.search_input.text.is_empty() { "Ready" } else { "Searching..." })))
             )
             // ─── Floating overlays (drag feedback, menus, dialogs) ───
-            .children(overlays)
+            .children(overlays.unwrap())
+            })
     }
 }

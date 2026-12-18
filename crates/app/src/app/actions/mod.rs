@@ -7,5 +7,6 @@ mod navigation;
 #[cfg(target_os = "windows")]
 mod ole_drag;
 mod preview;
+mod settings;
 mod tabs;
 mod toolbar;

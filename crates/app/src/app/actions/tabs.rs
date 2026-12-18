@@ -2,8 +2,42 @@ use super::super::*;
 
 impl FinderView {
     pub(crate) fn new_tab(&mut self, cx: &mut Context<Self>) {
-        let location = self.current_location();
+        let location = if self.is_settings_tab() {
+            self.last_browsing_location.clone()
+        } else {
+            self.current_location()
+        };
         self.open_location_in_new_tab(location, cx);
+    }
+
+    /// Open the built-in Settings page as a tab, or switch to the existing one.
+    pub(crate) fn open_settings_tab(&mut self, cx: &mut Context<Self>) {
+        self.clear_thumbnail_cache();
+        self.address_edit = None;
+        self.new_menu_visible = false;
+        self.view_menu_visible = false;
+        self.sort_menu_visible = false;
+        self.context_menu.visible = false;
+        self.sidebar_menu.visible = false;
+        self.settings_start_edit = None;
+        self.settings_error = None;
+        if let Some(index) = self
+            .tabs
+            .iter()
+            .position(|tab| tab.location == Location::Settings)
+        {
+            self.switch_tab(index, cx);
+            return;
+        }
+        if !self.is_settings_tab() {
+            self.last_browsing_location = self.current_location();
+        }
+        self.tabs.push(Tab::new_location(Location::Settings));
+        self.active_tab = self.tabs.len() - 1;
+        self.reset_search();
+        self.update_directory_listing();
+        self.scroll_left_to_top();
+        cx.notify();
     }
 
     pub(crate) fn open_location_in_new_tab(&mut self, location: Location, cx: &mut Context<Self>) {
@@ -68,6 +102,7 @@ impl FinderView {
                     );
                 }
             }
+            Location::Settings => {}
         }
     }
 
@@ -75,10 +110,13 @@ impl FinderView {
         if self.tabs.len() <= 1 {
             return;
         }
+        self.settings_start_edit = None;
+        self.settings_error = None;
         self.tabs.remove(idx);
         if self.active_tab >= self.tabs.len() {
             self.active_tab = self.tabs.len() - 1;
         }
+        self.record_browsing_location();
         self.clear_thumbnail_cache();
         self.reset_search();
         self.update_directory_listing();
@@ -88,12 +126,24 @@ impl FinderView {
 
     pub(crate) fn switch_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
         if idx < self.tabs.len() {
+            if idx != self.active_tab && !self.is_settings_tab() {
+                self.last_browsing_location = self.current_location();
+            }
             self.active_tab = idx;
+            self.settings_start_edit = None;
+            self.settings_error = None;
+            self.record_browsing_location();
             self.clear_thumbnail_cache();
             self.reset_search();
             self.update_directory_listing();
             self.scroll_left_to_top();
             cx.notify();
+        }
+    }
+
+    fn record_browsing_location(&mut self) {
+        if !self.is_settings_tab() {
+            self.last_browsing_location = self.current_location();
         }
     }
 

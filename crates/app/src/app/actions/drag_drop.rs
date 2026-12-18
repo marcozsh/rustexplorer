@@ -138,10 +138,26 @@ impl FinderView {
         // Sidebar (favorites / drives).
         if x < 180.0 {
             let favorites_top = content_top + SIDEBAR_FAVORITES_TOP_OFFSET;
+            let single_folder = payload.len() == 1 && payload[0].is_dir();
             let mut row_top = favorites_top;
             for (index, favorite) in self.favorites.iter().enumerate() {
                 let row_height = favorite_row_height(favorite);
                 if y >= row_top && y < row_top + row_height {
+                    if single_folder {
+                        // Top/bottom borders of a sidebar row pin the folder at the
+                        // nearest slot; the middle drops it into the favorite folder.
+                        let edge = (row_height * 0.27).clamp(8.0, 16.0);
+                        let from_top = y - row_top;
+                        let from_bottom = row_top + row_height - y;
+                        if from_top <= edge || from_bottom <= edge {
+                            let pin_index = if from_top <= from_bottom {
+                                index
+                            } else {
+                                index + 1
+                            };
+                            return Some(DropDestination::SidebarPin(pin_index));
+                        }
+                    }
                     return if favorite.path.is_dir() {
                         Some(DropDestination::SidebarFavorite(index))
                     } else {
@@ -150,8 +166,8 @@ impl FinderView {
                 }
                 row_top += row_height;
             }
-            // Anywhere else in the sidebar: dropping a single folder pins it.
-            if payload.len() == 1 && payload[0].is_dir() {
+            // Above, between or below rows: a single folder is pinned at the nearest slot.
+            if single_folder {
                 let index = favorite_drop_index(&self.favorites, y, favorites_top);
                 return Some(DropDestination::SidebarPin(index));
             }

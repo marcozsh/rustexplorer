@@ -84,6 +84,26 @@ pub(crate) fn get_favorites_path() -> PathBuf {
     app_data_dir().join("pinned.json")
 }
 
+pub(crate) fn get_settings_path() -> PathBuf {
+    app_data_dir().join("settings.json")
+}
+
+/// Load persistent UI preferences (missing or invalid files fall back to defaults).
+pub(crate) fn load_app_settings() -> AppSettings {
+    std::fs::read_to_string(get_settings_path())
+        .ok()
+        .and_then(|content| serde_json::from_str(&content).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn save_app_settings(settings: &AppSettings) -> std::io::Result<()> {
+    let dir = app_data_dir();
+    std::fs::create_dir_all(&dir)?;
+    let content = serde_json::to_string_pretty(settings)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
+    std::fs::write(get_settings_path(), content)
+}
+
 /// Información de una unidad de disco para mostrarla en la sidebar.
 #[derive(Clone)]
 pub(crate) struct DriveInfo {
@@ -403,6 +423,127 @@ pub(crate) fn handle_text_key(
     }
 }
 
+/// Fixed x offset (client px) where the editable address text area starts
+/// (sidebar nav buttons + row padding + address icon).
+pub(crate) const ADDRESS_TEXT_LEFT: f32 = 172.0;
+/// Fixed horizontal space (px) taken by nav buttons, padding, icon and cancel button.
+pub(crate) const ADDRESS_TEXT_MARGIN: f32 = 462.0;
+
+pub(crate) fn address_visible_width(viewport_width: f32) -> f32 {
+    (viewport_width - ADDRESS_TEXT_MARGIN).max(40.0)
+}
+
+/// Lay out an address-bar line with the exact font used by its editable view.
+pub(crate) fn address_text_layout(window: &Window, text: &str) -> Arc<gpui::LineLayout> {
+    let run = gpui::TextRun {
+        len: text.len(),
+        font: gpui::font(X_UI_FONT),
+        color: gpui::hsla(0.0, 0.0, 0.0, 1.0),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .layout_line(text, px(12.0), &[run], None)
+}
+
+/// Map a window x coordinate to a byte offset inside the address text,
+/// accounting for the current horizontal scroll offset.
+pub(crate) fn address_index_for_x(
+    window: &Window,
+    text: &str,
+    scroll_offset: f32,
+    window_x: f32,
+    viewport_width: f32,
+) -> usize {
+    if text.is_empty() {
+        return 0;
+    }
+    let visible_width = address_visible_width(viewport_width);
+    let local_x = (window_x - ADDRESS_TEXT_LEFT).clamp(0.0, visible_width) + scroll_offset;
+    let layout = address_text_layout(window, text);
+    clamp_char_boundary(
+        text,
+        layout.closest_index_for_x(px(local_x)).min(text.len()),
+    )
+}
+
+pub(crate) fn address_word_left(text: &str, cursor: usize) -> usize {
+    let mut idx = clamp_char_boundary(text, cursor);
+    while idx > 0 {
+        let prev = prev_char_boundary(text, idx);
+        let ch = text[prev..idx].chars().next().unwrap_or(' ');
+        if matches!(ch, '\\' | '/' | ' ') {
+            idx = prev;
+        } else {
+            break;
+        }
+    }
+    while idx > 0 {
+        let prev = prev_char_boundary(text, idx);
+        let ch = text[prev..idx].chars().next().unwrap_or(' ');
+        if matches!(ch, '\\' | '/' | ' ') {
+            break;
+        }
+        idx = prev;
+    }
+    idx
+}
+
+pub(crate) fn address_word_right(text: &str, cursor: usize) -> usize {
+    let mut idx = clamp_char_boundary(text, cursor);
+    let len = text.len();
+    while idx < len {
+        let next = next_char_boundary(text, idx);
+        let ch = text[idx..next].chars().next().unwrap_or(' ');
+        if matches!(ch, '\\' | '/' | ' ') {
+            idx = next;
+        } else {
+            break;
+        }
+    }
+    while idx < len {
+        let next = next_char_boundary(text, idx);
+        let ch = text[idx..next].chars().next().unwrap_or(' ');
+        if matches!(ch, '\\' | '/' | ' ') {
+            break;
+        }
+        idx = next;
+    }
+    idx
+}
+
+/// Expand Windows `%VAR%` placeholders using the process environment.
+/// Unknown variables are left untouched.
+pub(crate) fn expand_environment_variables(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('%') else {
+            out.push('%');
+            rest = after;
+            continue;
+        };
+        let name = &after[..end];
+        if !name.is_empty() && !name.contains(|c: char| c == '\\' || c == '/' || c == ' ') {
+            if let Ok(value) = std::env::var(name) {
+                out.push_str(&value);
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        out.push('%');
+        out.push_str(name);
+        out.push('%');
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 pub(crate) fn render_with_cursor(text: &str, cursor: usize) -> String {
     let cursor = clamp_char_boundary(text, cursor);
     format!("{}▎{}", &text[..cursor], &text[cursor..])
@@ -477,5 +618,54 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&new).unwrap(), "old-data");
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn expands_environment_variables() {
+        std::env::set_var("RX_ADDR_TEST_VAR", "C:\\Temp");
+        assert_eq!(
+            expand_environment_variables("%RX_ADDR_TEST_VAR%\\file.txt"),
+            "C:\\Temp\\file.txt"
+        );
+        assert_eq!(
+            expand_environment_variables("%RX_ADDR_TEST_UNKNOWN%\\x"),
+            "%RX_ADDR_TEST_UNKNOWN%\\x"
+        );
+        assert_eq!(expand_environment_variables("plain\\path"), "plain\\path");
+        assert_eq!(expand_environment_variables("100% done"), "100% done");
+    }
+
+    #[test]
+    fn address_word_navigation() {
+        let text = "C:\\Users\\Maily\\My Docs\\file.txt";
+        assert_eq!(
+            address_word_left(text, text.len()),
+            text.find("file.txt").unwrap()
+        );
+        assert_eq!(
+            address_word_left(text, text.find("My Docs").unwrap()),
+            "C:\\Users\\".len()
+        );
+        assert_eq!(address_word_right(text, 0), "C:".len());
+        assert_eq!(address_word_right(text, "C:".len()), "C:\\Users".len());
+    }
+
+    #[test]
+    fn app_settings_roundtrip() {
+        let settings = AppSettings {
+            view_mode: Some(ViewMode::Grid),
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(json.contains("\"grid\""));
+        let restored: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.view_mode, Some(ViewMode::Grid));
+        let defaulted: AppSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(defaulted.view_mode, None);
+        assert_eq!(
+            AppSettings::default()
+                .view_mode
+                .unwrap_or(ViewMode::Details),
+            ViewMode::Details
+        );
     }
 }

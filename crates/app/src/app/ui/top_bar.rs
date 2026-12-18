@@ -9,6 +9,34 @@ impl FinderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
+        let address_caret_visible = self.address_caret_visible;
+        let viewport_width = window.viewport_size().width / px(1.);
+        let address_visible_width = address_visible_width(viewport_width);
+        let mut address_total_width = 0.0_f32;
+        if let Some(edit) = self.address_edit.as_mut() {
+            edit.clamp();
+            if !edit.text.is_empty() {
+                let layout = address_text_layout(window, &edit.text);
+                address_total_width = layout.width / px(1.);
+                let cursor_x = layout.x_for_index(edit.cursor) / px(1.);
+                let full_selection = edit.selection_range() == Some((0, edit.text.len()));
+                if full_selection {
+                    edit.scroll_offset = 0.0;
+                } else {
+                    let margin = 14.0_f32;
+                    let usable = (address_visible_width - 8.0).max(30.0);
+                    if cursor_x < edit.scroll_offset + margin {
+                        edit.scroll_offset = (cursor_x - margin).max(0.0);
+                    } else if cursor_x > edit.scroll_offset + usable - margin {
+                        edit.scroll_offset = cursor_x - usable + margin;
+                    }
+                    let max_offset = (address_total_width - usable).max(0.0);
+                    edit.scroll_offset = edit.scroll_offset.clamp(0.0, max_offset);
+                }
+            } else {
+                edit.scroll_offset = 0.0;
+            }
+        }
         let theme = &self.theme;
         let is_maximized = window.is_maximized();
         let search_cursor = clamp_char_boundary(&self.search_input, self.search_cursor);
@@ -16,6 +44,7 @@ impl FinderView {
         let search_after = self.search_input[search_cursor..].replace(' ', "\u{00A0}");
         let search_caret_visible = self.search_cursor_visible;
         let search_focused = self.search_focused;
+        let address_edit_state = self.address_edit.clone();
 
         let tab_titles: Vec<SharedString> = self.tabs.iter().map(|t| t.title.clone()).collect();
         let active_tab = self.active_tab;
@@ -261,6 +290,7 @@ impl FinderView {
                     )
                     .child(
                         div()
+                            .id("address-bar")
                             .flex_1()
                             .min_w(px(0.))
                             .h(px(32.))
@@ -268,11 +298,31 @@ impl FinderView {
                             .overflow_hidden()
                             .bg(x_field_bg())
                             .border_1()
-                            .border_color(x_border_color())
+                            .border_color(if address_edit_state.is_some() {
+                                theme.accent
+                            } else {
+                                x_border_color()
+                            })
                             .hover(|s| s.bg(x_field_hover()))
                             .flex()
                             .items_center()
                             .px(px(8.))
+                            .cursor_text()
+                            .on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                                    window.focus(&this.focus_handle);
+                                    let x = event.position.x / px(1.);
+                                    this.address_mouse_down(
+                                        x,
+                                        event.modifiers.shift,
+                                        event.click_count,
+                                        window,
+                                        cx,
+                                    );
+                                    cx.stop_propagation();
+                                }),
+                            )
                             .child(
                                 div()
                                     .flex_shrink_0()
@@ -282,79 +332,194 @@ impl FinderView {
                                     .mr(px(4.))
                                     .child("\u{E7F4}"),
                             )
-                            .children(breadcrumb_parts.iter().enumerate().map(
-                                |(i, (name, target))| {
-                                    let is_last = i == breadcrumb_parts.len() - 1;
-                                    let name_clone = name.clone();
-                                    let target_clone = target.clone();
+                            .when(address_edit_state.is_some(), |this| {
+                                let edit = address_edit_state.clone().unwrap();
+                                let mut segments: Vec<gpui::AnyElement> = Vec::new();
+                                let caret = |visible: bool| -> gpui::AnyElement {
                                     div()
+                                        .w(px(2.))
+                                        .h(px(16.))
+                                        .flex_shrink_0()
+                                        .rounded(px(1.))
+                                        .bg(theme.accent)
+                                        .opacity(if visible { 1.0 } else { 0.0 })
+                                        .into_any_element()
+                                };
+                                if edit.text.is_empty() {
+                                    segments.push(caret(address_caret_visible));
+                                    segments.push(
+                                        div()
+                                            .flex_shrink_0()
+                                            .whitespace_nowrap()
+                                            .text_color(x_text_dim())
+                                            .child("Type a path...")
+                                            .into_any_element(),
+                                    );
+                                } else {
+                                    let len = edit.text.len();
+                                    let selection = edit.selection_range();
+                                    let mut stops = vec![0usize, len];
+                                    if let Some((start, end)) = selection {
+                                        stops.push(start);
+                                        stops.push(end);
+                                    } else {
+                                        stops.push(edit.cursor);
+                                    }
+                                    stops.retain(|&index| {
+                                        index <= len && edit.text.is_char_boundary(index)
+                                    });
+                                    stops.sort_unstable();
+                                    stops.dedup();
+                                    let mut caret_drawn = false;
+                                    for pair in stops.windows(2) {
+                                        let (start, end) = (pair[0], pair[1]);
+                                        if selection.is_none()
+                                            && edit.cursor == start
+                                            && !caret_drawn
+                                        {
+                                            segments.push(caret(address_caret_visible));
+                                            caret_drawn = true;
+                                        }
+                                        if end > start {
+                                            let is_selected = selection
+                                                .is_some_and(|(s, e)| start >= s && end <= e);
+                                            let mut span = div()
+                                                .flex_shrink_0()
+                                                .whitespace_nowrap()
+                                                .child(edit.text[start..end].to_string());
+                                            if is_selected {
+                                                span = span
+                                                    .bg(theme.accent)
+                                                    .text_color(gpui::white())
+                                                    .rounded(px(2.));
+                                            } else {
+                                                span = span.text_color(x_text_color());
+                                            }
+                                            segments.push(span.into_any_element());
+                                        }
+                                    }
+                                    if selection.is_none() && !caret_drawn && edit.cursor == len {
+                                        segments.push(caret(address_caret_visible));
+                                    }
+                                }
+                                let clipped_left = edit.scroll_offset > 0.5;
+                                let clipped_right = address_total_width
+                                    > edit.scroll_offset + address_visible_width - 1.0;
+                                this.child(
+                                    div()
+                                        .relative()
+                                        .flex()
+                                        .items_center()
+                                        .flex_1()
+                                        .min_w(px(0.))
+                                        .h_full()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_size(px(12.))
+                                        .font_family(X_UI_FONT)
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .flex_shrink_0()
+                                                .h_full()
+                                                .ml(px(-edit.scroll_offset))
+                                                .children(segments),
+                                        )
+                                        .when(clipped_left, |this| {
+                                            this.child(
+                                                div()
+                                                    .absolute()
+                                                    .left(px(0.))
+                                                    .top(px(0.))
+                                                    .h_full()
+                                                    .flex()
+                                                    .items_center()
+                                                    .px(px(2.))
+                                                    .bg(x_field_bg())
+                                                    .text_color(x_text_dim())
+                                                    .child("\u{2026}"),
+                                            )
+                                        })
+                                        .when(clipped_right, |this| {
+                                            this.child(
+                                                div()
+                                                    .absolute()
+                                                    .right(px(0.))
+                                                    .top(px(0.))
+                                                    .h_full()
+                                                    .flex()
+                                                    .items_center()
+                                                    .px(px(2.))
+                                                    .bg(x_field_bg())
+                                                    .text_color(x_text_dim())
+                                                    .child("\u{2026}"),
+                                            )
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .id("address-cancel")
+                                        .w(px(20.))
+                                        .h(px(20.))
+                                        .rounded(px(4.))
                                         .flex_shrink_0()
                                         .flex()
                                         .items_center()
-                                        .child(
-                                            div()
-                                                .id(gpui::ElementId::Name(
-                                                    format!("breadcrumb_{}", i).into(),
-                                                ))
-                                                .px(px(5.))
-                                                .py(px(2.))
-                                                .rounded(px(3.))
-                                                .text_size(px(12.))
-                                                .text_color(if is_last {
-                                                    x_text_color()
-                                                } else {
-                                                    x_text_dim()
-                                                })
-                                                .when(!is_last, |this| {
-                                                    this.hover(|s| {
-                                                        s.bg(x_hover_bg())
-                                                            .text_color(x_text_color())
-                                                    })
-                                                })
-                                                .cursor_pointer()
-                                                .child(name_clone)
-                                                .on_click(cx.listener(
-                                                    move |this, _: &gpui::ClickEvent, _, cx| {
-                                                        match &target_clone {
-                                                            CrumbTarget::Fs(path) => {
-                                                                this.navigate_to(path.clone(), cx)
-                                                            }
-                                                            CrumbTarget::ZipRoot(archive) => this
-                                                                .open_zip_archive(
-                                                                    archive.clone(),
-                                                                    cx,
-                                                                ),
-                                                            CrumbTarget::ZipDir(archive, inner) => {
-                                                                this.navigate_to_location(
-                                                                    Location::Zip {
-                                                                        archive: archive.clone(),
-                                                                        inner_dir: inner.clone(),
-                                                                    },
-                                                                    cx,
-                                                                )
-                                                            }
-                                                            CrumbTarget::Shell(crumbs) => this
-                                                                .navigate_to_location(
-                                                                    Location::Shell {
-                                                                        crumbs: crumbs.clone(),
-                                                                    },
-                                                                    cx,
-                                                                ),
-                                                        }
-                                                    },
-                                                )),
-                                        )
-                                        .when(!is_last, |this| {
-                                            this.child(
+                                        .justify_center()
+                                        .font_family(X_ICON_FONT)
+                                        .text_size(px(9.))
+                                        .text_color(x_text_dim())
+                                        .hover(|s| s.bg(x_hover_bg()).text_color(x_text_color()))
+                                        .cursor_pointer()
+                                        .child("\u{E711}")
+                                        .on_mouse_down(
+                                            gpui::MouseButton::Left,
+                                            cx.listener(|this, _, _, cx| {
+                                                this.address_edit = None;
+                                                cx.notify();
+                                                cx.stop_propagation();
+                                            }),
+                                        ),
+                                )
+                            })
+                            .when(address_edit_state.is_none(), |this| {
+                                this.children(breadcrumb_parts.iter().enumerate().map(
+                                    |(i, name)| {
+                                        let is_last = i == breadcrumb_parts.len() - 1;
+                                        let name_clone = name.clone();
+                                        div()
+                                            .flex_shrink_0()
+                                            .flex()
+                                            .items_center()
+                                            .child(
                                                 div()
-                                                    .px(px(1.))
+                                                    .id(gpui::ElementId::Name(
+                                                        format!("breadcrumb_{}", i).into(),
+                                                    ))
+                                                    .px(px(5.))
+                                                    .py(px(2.))
+                                                    .rounded(px(3.))
                                                     .text_size(px(12.))
-                                                    .text_color(x_text_dim())
-                                                    .child("›"),
+                                                    .text_color(if is_last {
+                                                        x_text_color()
+                                                    } else {
+                                                        x_text_dim()
+                                                    })
+                                                    .child(name_clone),
                                             )
-                                        })
-                                },
-                            )),
+                                            .when(!is_last, |this| {
+                                                this.child(
+                                                    div()
+                                                        .px(px(1.))
+                                                        .text_size(px(12.))
+                                                        .text_color(x_text_dim())
+                                                        .child("\u{203A}"),
+                                                )
+                                            })
+                                    },
+                                ))
+                            }),
                     )
                     .child(
                         div()
@@ -396,6 +561,7 @@ impl FinderView {
                                         gpui::MouseButton::Left,
                                         cx.listener(|this, _, window, cx| {
                                             window.focus(&this.focus_handle);
+                                            this.address_edit = None;
                                             this.search_focused = true;
                                             this.search_cursor = this.search_input.len();
                                             this.search_cursor_visible = true;

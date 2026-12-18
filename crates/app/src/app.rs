@@ -96,6 +96,10 @@ pub(crate) struct FinderView {
     // Clipboard / operations
     operation_mode: OperationMode,
 
+    // Address bar inline editing
+    address_edit: Option<AddressEditState>,
+    address_caret_visible: bool,
+
     // Rename
     rename_state: RenameState,
     create_input: Option<CreateInput>,
@@ -282,6 +286,8 @@ impl FinderView {
         let tag_store = TagStore::load(&tags_path).unwrap_or_default();
 
         let device_watcher = device_watcher();
+        let settings = load_app_settings();
+        let initial_view_mode = settings.view_mode.unwrap_or(ViewMode::Details);
 
         let mut view = Self {
             theme: ArchDarkTheme::new(),
@@ -305,12 +311,14 @@ impl FinderView {
             right_history_index: 0,
             right_results: Vec::new(),
             right_selected: HashSet::new(),
-            view_mode: ViewMode::Details,
+            view_mode: initial_view_mode,
             last_grid_columns: 1,
             last_search_query: String::new(),
             context_menu: ContextMenuState::default(),
             sidebar_menu: SidebarMenuState::default(),
             operation_mode: OperationMode::None,
+            address_edit: None,
+            address_caret_visible: true,
             rename_state: RenameState::default(),
             create_input: None,
             favorites: Self::load_favorites().unwrap_or_else(Self::default_favorites),
@@ -399,6 +407,23 @@ impl FinderView {
             let updated = this.update(cx, |view, cx| {
                 if view.search_focused {
                     view.search_cursor_visible = !view.search_cursor_visible;
+                    cx.notify();
+                }
+            });
+            if updated.is_err() {
+                break;
+            }
+        })
+        .detach();
+
+        // Blink the editable address bar caret at the same cadence.
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(500))
+                .await;
+            let updated = this.update(cx, |view, cx| {
+                if view.address_edit.is_some() {
+                    view.address_caret_visible = !view.address_caret_visible;
                     cx.notify();
                 }
             });

@@ -182,6 +182,8 @@ Además del `.exe` portable, el repositorio incluye un instalador clásico hecho
 - Incluye desinstalador limpio. Los datos de usuario de `%LOCALAPPDATA%\RustExplorer` se conservan al desinstalar.
 - Sirve como actualización sencilla: volver a ejecutar el instalador reemplaza la app conservando la configuración. El instalador portable y el instalado pueden convivir si se instalan en carpetas distintas.
 
+El release se compila con el CRT de Visual C++ enlazado estáticamente (`.cargo/config.toml`: `-C target-feature=+crt-static`), por lo que `rustexplorer.exe` no depende de `VCRUNTIME140.dll` ni requiere instalar el Visual C++ Redistributable en una instalación limpia de Windows 11.
+
 ### Compilar el instalador
 
 Requisitos: Inno Setup 6 (`ISCC.exe`) instalado y, si se va a firmar, `signtool.exe` del Windows SDK.

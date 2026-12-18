@@ -85,6 +85,7 @@ Open a second pane with `Ctrl+D`. Each side has its own tabs, history, breadcrum
 - Modal progress popup: real percentage for ZIP and 7Z, indeterminate animation for RAR/TAR/TAR.GZ.
 - External tools run hidden — no console windows.
 - Browse `.zip` files as virtual folders, extract all or only the selected entries, and open files from inside an archive. Unsafe paths are rejected.
+- **Recycle Bin** tab in the sidebar: browse deleted items from all drives, restore them to their original location, delete them permanently, empty the bin with confirmation, and send files deleted in RustExplorer to the Recycle Bin.
 
 ### Phones, USB drives, and the shell
 Connected drives appear automatically with capacity bars. MTP phones appear as portable devices and can be browsed, searched, previewed, and modified inside RustExplorer: create folders, rename, delete, copy/cut/paste, and drag and drop in both directions between PC and phone.

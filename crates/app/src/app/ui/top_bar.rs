@@ -7,10 +7,14 @@ impl FinderView {
     fn render_tab_strip(&mut self, is_maximized: bool, cx: &mut Context<Self>) -> gpui::Div {
         let theme = &self.theme;
         let tab_titles: Vec<SharedString> = self.tabs.iter().map(|t| t.title.clone()).collect();
-        let tab_is_settings: Vec<bool> = self
+        let tab_icons: Vec<&'static str> = self
             .tabs
             .iter()
-            .map(|tab| tab.location == Location::Settings)
+            .map(|tab| match tab.location {
+                Location::Settings => "\u{E713}",
+                Location::RecycleBin => "\u{E74D}",
+                _ => "",
+            })
             .collect();
         let active_tab = self.active_tab;
 
@@ -67,8 +71,8 @@ impl FinderView {
                             } else {
                                 theme.chrome_text_dim
                             })
-                            .child(if tab_is_settings[i] {
-                                "\u{E713}"
+                            .child(if !tab_icons[i].is_empty() {
+                                tab_icons[i]
                             } else if is_active {
                                 "\u{E838}"
                             } else {
@@ -178,7 +182,7 @@ impl FinderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
-        if self.is_settings_tab() {
+        if self.is_settings_tab() || self.is_recycle_bin_tab() {
             let is_maximized = window.is_maximized();
             return div()
                 .flex()
@@ -253,7 +257,7 @@ impl FinderView {
                 !inner_dir.is_empty() || archive.parent().is_some()
             }
             Location::Shell { crumbs } => crumbs.len() > 1,
-            Location::Settings => false,
+            Location::Settings | Location::RecycleBin => false,
         };
         let breadcrumb_parts = build_breadcrumbs(&self.current_location());
 

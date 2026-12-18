@@ -51,9 +51,18 @@ impl FinderView {
         self.language_preference = preference;
         self.language = resolved;
         set_language(resolved);
+        self.refresh_tab_titles();
         self.persist_settings();
         self.status_text = SharedString::from(tr(Key::LanguageUpdated));
         cx.notify();
+    }
+
+    /// Recompute every tab title after a UI language change so built-in tabs
+    /// (Settings, Recycle Bin) and well-known folders use the new language.
+    pub(crate) fn refresh_tab_titles(&mut self) {
+        for tab in &mut self.tabs {
+            tab.update_title();
+        }
     }
 
     pub(crate) fn start_settings_folder_edit(&mut self, cx: &mut Context<Self>) {

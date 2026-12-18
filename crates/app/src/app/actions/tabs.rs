@@ -2,7 +2,7 @@ use super::super::*;
 
 impl FinderView {
     pub(crate) fn new_tab(&mut self, cx: &mut Context<Self>) {
-        let location = if self.is_settings_tab() {
+        let location = if self.is_settings_tab() || self.is_recycle_bin_tab() {
             self.last_browsing_location.clone()
         } else {
             self.current_location()
@@ -29,7 +29,7 @@ impl FinderView {
             self.switch_tab(index, cx);
             return;
         }
-        if !self.is_settings_tab() {
+        if !self.is_settings_tab() && !self.is_recycle_bin_tab() {
             self.last_browsing_location = self.current_location();
         }
         self.tabs.push(Tab::new_location(Location::Settings));
@@ -102,7 +102,7 @@ impl FinderView {
                     );
                 }
             }
-            Location::Settings => {}
+            Location::Settings | Location::RecycleBin => {}
         }
     }
 
@@ -112,6 +112,7 @@ impl FinderView {
         }
         self.settings_start_edit = None;
         self.settings_error = None;
+        self.recycle_confirm = None;
         self.tabs.remove(idx);
         if self.active_tab >= self.tabs.len() {
             self.active_tab = self.tabs.len() - 1;
@@ -126,7 +127,7 @@ impl FinderView {
 
     pub(crate) fn switch_tab(&mut self, idx: usize, cx: &mut Context<Self>) {
         if idx < self.tabs.len() {
-            if idx != self.active_tab && !self.is_settings_tab() {
+            if idx != self.active_tab && !self.is_settings_tab() && !self.is_recycle_bin_tab() {
                 self.last_browsing_location = self.current_location();
             }
             self.active_tab = idx;
@@ -142,7 +143,7 @@ impl FinderView {
     }
 
     fn record_browsing_location(&mut self) {
-        if !self.is_settings_tab() {
+        if !self.is_settings_tab() && !self.is_recycle_bin_tab() {
             self.last_browsing_location = self.current_location();
         }
     }

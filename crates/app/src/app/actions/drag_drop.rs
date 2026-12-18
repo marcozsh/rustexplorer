@@ -90,7 +90,7 @@ impl FinderView {
                             None
                         }
                     }
-                    Location::Zip { .. } | Location::Settings => None,
+                    Location::Zip { .. } | Location::Settings | Location::RecycleBin => None,
                 },
                 ActivePane::Right => self
                     .right_path
@@ -113,7 +113,7 @@ impl FinderView {
                         pidl: item.pidl.clone(),
                     }),
                 Location::Fs(_) => Some(DropFolder::Local(PathBuf::from(&entry.path))),
-                Location::Settings => None,
+                Location::Settings | Location::RecycleBin => None,
             }
         } else {
             Some(DropFolder::Local(PathBuf::from(&entry.path)))
@@ -286,7 +286,7 @@ impl FinderView {
                     target: crumb.target.clone(),
                     pidl: crumb.pidl.clone(),
                 }),
-                Location::Zip { .. } | Location::Settings => None,
+                Location::Zip { .. } | Location::Settings | Location::RecycleBin => None,
             },
             DropDestination::Pane(ActivePane::Right) => {
                 if self.dual_pane {
@@ -677,7 +677,10 @@ impl FinderView {
                 match result {
                     Ok(Ok(outcome)) if outcome.dropped => {
                         view.status_text = if outcome.moved {
-                            SharedString::from(tf(Key::StatusMovedItemsCount, &[&count.to_string()]))
+                            SharedString::from(tf(
+                                Key::StatusMovedItemsCount,
+                                &[&count.to_string()],
+                            ))
                         } else {
                             SharedString::from(tf(Key::StatusDropCompleted, &[&count.to_string()]))
                         };
@@ -686,7 +689,8 @@ impl FinderView {
                         view.status_text = SharedString::from(tr(Key::StatusDragCancelled));
                     }
                     Ok(Err(error)) => {
-                        view.status_text = SharedString::from(tf(Key::StatusDragFailed, &[&error.to_string()]));
+                        view.status_text =
+                            SharedString::from(tf(Key::StatusDragFailed, &[&error.to_string()]));
                     }
                 }
                 view.refresh_listings_keeping_scroll();
@@ -748,9 +752,7 @@ impl FinderView {
                     .unwrap_or_default();
                 self.pin_folder_to_sidebar(&path.to_string_lossy(), name, index, cx);
             } else {
-                self.status_text = SharedString::from(
-                    tr(Key::StatusDropSidebarFolder),
-                );
+                self.status_text = SharedString::from(tr(Key::StatusDropSidebarFolder));
                 cx.notify();
             }
             return;
@@ -846,9 +848,15 @@ impl FinderView {
             }
             let count = sources.len();
             self.status_text = SharedString::from(if moving {
-                tf(Key::StatusMovingTo, &[&count.to_string(), destination_label.as_str()])
+                tf(
+                    Key::StatusMovingTo,
+                    &[&count.to_string(), destination_label.as_str()],
+                )
             } else {
-                tf(Key::StatusCopyingTo, &[&count.to_string(), destination_label.as_str()])
+                tf(
+                    Key::StatusCopyingTo,
+                    &[&count.to_string(), destination_label.as_str()],
+                )
             });
             let destination_for_task = match &destination {
                 DropFolder::Shell { pidl, .. } => portable::IoLocation::Shell(pidl.clone()),
@@ -858,9 +866,15 @@ impl FinderView {
                 portable::transfer_items(&sources, &destination_for_task, moving)
             });
             let success = if moving {
-                tf(Key::StatusMovedTo, &[&count.to_string(), destination_label.as_str()])
+                tf(
+                    Key::StatusMovedTo,
+                    &[&count.to_string(), destination_label.as_str()],
+                )
             } else {
-                tf(Key::StatusCopiedTo, &[&count.to_string(), destination_label.as_str()])
+                tf(
+                    Key::StatusCopiedTo,
+                    &[&count.to_string(), destination_label.as_str()],
+                )
             };
             let clear_pane = if moving {
                 Some(source_pane.unwrap_or(ActivePane::Left))
@@ -913,9 +927,15 @@ impl FinderView {
         let count = sources.len();
         if matches!(destination, DropFolder::Shell { .. }) {
             self.status_text = SharedString::from(if moving {
-                tf(Key::StatusMovingTo, &[&count.to_string(), destination_label.as_str()])
+                tf(
+                    Key::StatusMovingTo,
+                    &[&count.to_string(), destination_label.as_str()],
+                )
             } else {
-                tf(Key::StatusCopyingTo, &[&count.to_string(), destination_label.as_str()])
+                tf(
+                    Key::StatusCopyingTo,
+                    &[&count.to_string(), destination_label.as_str()],
+                )
             });
             let io_sources: Vec<portable::IoLocation> = sources
                 .iter()
@@ -930,9 +950,15 @@ impl FinderView {
                 portable::transfer_items(&io_sources, &destination_for_task, moving)
             });
             let success = if moving {
-                tf(Key::StatusMovedTo, &[&count.to_string(), destination_label.as_str()])
+                tf(
+                    Key::StatusMovedTo,
+                    &[&count.to_string(), destination_label.as_str()],
+                )
             } else {
-                tf(Key::StatusCopiedTo, &[&count.to_string(), destination_label.as_str()])
+                tf(
+                    Key::StatusCopiedTo,
+                    &[&count.to_string(), destination_label.as_str()],
+                )
             };
             let clear_pane = if moving { source_pane } else { None };
             self.finish_shell_task(task, success, clear_pane, cx);
@@ -944,8 +970,14 @@ impl FinderView {
             return;
         };
         self.status_text = SharedString::from(match effect {
-            DragEffect::Move => tf(Key::StatusMovingTo, &[&count.to_string(), destination_label.as_str()]),
-            DragEffect::Copy => tf(Key::StatusCopyingTo, &[&count.to_string(), destination_label.as_str()]),
+            DragEffect::Move => tf(
+                Key::StatusMovingTo,
+                &[&count.to_string(), destination_label.as_str()],
+            ),
+            DragEffect::Copy => tf(
+                Key::StatusCopyingTo,
+                &[&count.to_string(), destination_label.as_str()],
+            ),
         });
 
         let destination_for_task = destination.clone();
@@ -1031,7 +1063,7 @@ impl FinderView {
         viewport: gpui::Size<gpui::Pixels>,
         cx: &mut Context<Self>,
     ) {
-        if paths.is_empty() || self.is_settings_tab() {
+        if paths.is_empty() || self.is_settings_tab() || self.is_recycle_bin_tab() {
             return;
         }
         let x = position.x / px(1.);
@@ -1039,9 +1071,7 @@ impl FinderView {
         let viewport_w = viewport.width / px(1.);
         let viewport_h = viewport.height / px(1.);
         let Some(target) = self.resolve_drop_target(x, y, viewport_w, viewport_h, &paths) else {
-            self.status_text = SharedString::from(
-                tr(Key::StatusDropFilesOnto),
-            );
+            self.status_text = SharedString::from(tr(Key::StatusDropFilesOnto));
             cx.notify();
             return;
         };

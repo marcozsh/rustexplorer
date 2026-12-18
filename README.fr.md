@@ -85,6 +85,7 @@ Ouvrez un second volet avec `Ctrl+D`. Chaque côté possède ses propres onglets
 - Fenêtre modale de progression : pourcentage réel pour ZIP et 7Z, animation indéterminée pour RAR/TAR/TAR.GZ.
 - Les outils externes s’exécutent masqués, sans fenêtre de console.
 - Parcourez les fichiers `.zip` comme des dossiers virtuels, extrayez tout ou seulement la sélection et ouvrez des fichiers depuis une archive. Les chemins dangereux sont refusés.
+- **Corbeille** en onglet dans la barre latérale : parcourez les éléments supprimés de tous les lecteurs, restaurez-les à leur emplacement d’origine, supprimez-les définitivement, videz la corbeille avec confirmation et envoyez à la corbeille les fichiers supprimés dans RustExplorer.
 
 ### Téléphones, clés USB et shell
 Les lecteurs connectés apparaissent automatiquement avec des barres de capacité. Les téléphones MTP apparaissent comme appareils portables et peuvent être parcourus, recherchés, prévisualisés et modifiés dans RustExplorer : créer des dossiers, renommer, supprimer, copier/couper/coller et glisser-déposer dans les deux sens entre PC et téléphone.

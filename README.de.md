@@ -85,6 +85,7 @@ Nur sichtbare Zeilen werden gerendert. RustExplorer liest Ordner direkt von der 
 - Modaler Fortschrittsdialog: echte Prozentanzeige für ZIP und 7Z, unbestimmte Animation für RAR/TAR/TAR.GZ.
 - Externe Werkzeuge laufen verborgen – ohne Konsolenfenster.
 - `.zip`-Dateien als virtuelle Ordner durchsuchen, alles oder nur die Auswahl entpacken und Dateien aus einem Archiv öffnen. Unsichere Pfade werden abgelehnt.
+- **Papierkorb** als Tab in der Seitenleiste: Gelöschte Elemente aller Laufwerke durchsuchen, an ihren ursprünglichen Ort wiederherstellen, endgültig löschen, den Papierkorb mit Bestätigung leeren und in RustExplorer gelöschte Dateien in den Papierkorb verschieben.
 
 ### Telefone, USB-Laufwerke und Shell
 Verbundene Laufwerke erscheinen automatisch mit Kapazitätsbalken. MTP-Telefone erscheinen als portable Geräte und können in RustExplorer durchsucht, in der Vorschau betrachtet und bearbeitet werden: Ordner erstellen, umbenennen, löschen, kopieren/ausschneiden/einfügen und Drag & Drop in beide Richtungen zwischen PC und Telefon.

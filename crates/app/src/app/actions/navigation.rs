@@ -68,6 +68,10 @@ impl FinderView {
                 }
                 result
             }
+            Location::RecycleBin => {
+                self.reload_recycle_items();
+                Vec::new()
+            }
             Location::Settings => Vec::new(),
         };
 
@@ -77,7 +81,7 @@ impl FinderView {
                 !inner_dir.is_empty() || archive.parent().is_some()
             }
             Location::Shell { crumbs } => crumbs.len() > 1,
-            Location::Settings => false,
+            Location::Settings | Location::RecycleBin => false,
         };
         if can_go_up {
             entries.insert(
@@ -322,7 +326,7 @@ impl FinderView {
         self.address_edit = None;
         self.settings_start_edit = None;
         self.settings_error = None;
-        if location != Location::Settings {
+        if location != Location::Settings && location != Location::RecycleBin {
             self.last_browsing_location = location.clone();
         }
         self.clear_thumbnail_cache();
@@ -424,7 +428,7 @@ impl FinderView {
                 .map(|crumb| crumb.title.as_str())
                 .collect::<Vec<_>>()
                 .join(" > "),
-            Location::Settings => String::new(),
+            Location::Settings | Location::RecycleBin => String::new(),
         }
     }
 
@@ -505,7 +509,10 @@ impl FinderView {
             if let Some(parent) = target.parent().map(|p| p.to_path_buf()) {
                 if parent.is_dir() {
                     self.address_edit = None;
-                    self.status_text = SharedString::from(tf(Key::StatusOpenedPath, &[&parent.display().to_string()]));
+                    self.status_text = SharedString::from(tf(
+                        Key::StatusOpenedPath,
+                        &[&parent.display().to_string()],
+                    ));
                     self.navigate_to(parent, cx);
                     self.reveal_created_entry(&target, cx);
                     return;

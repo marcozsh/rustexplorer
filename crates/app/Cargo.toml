@@ -24,6 +24,7 @@ image.workspace = true
 zip.workspace = true
 open.workspace = true
 futures.workspace = true
+chrono.workspace = true
 
 [build-dependencies]
 embed-resource = "3.0"

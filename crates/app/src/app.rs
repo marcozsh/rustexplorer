@@ -26,6 +26,7 @@ mod devices;
 mod i18n;
 mod model;
 mod portable;
+mod recycle_bin;
 mod terminals;
 mod ui;
 mod util;
@@ -34,6 +35,7 @@ use devices::*;
 use i18n::*;
 use model::*;
 use portable::*;
+use recycle_bin::*;
 use terminals::*;
 use util::*;
 use window_chrome::*;
@@ -101,6 +103,12 @@ pub(crate) struct FinderView {
     settings_error: Option<String>,
     /// Last non-settings location, used when opening a new tab from Settings.
     last_browsing_location: Location,
+
+    // Recycle Bin tab
+    recycle_items: Vec<RecycleBinEntry>,
+    recycle_selected: HashSet<String>,
+    recycle_error: Option<String>,
+    recycle_confirm: Option<RecycleConfirm>,
 
     // Search
     last_search_query: String,
@@ -352,6 +360,10 @@ impl FinderView {
             settings_start_edit: None,
             settings_error: None,
             last_browsing_location: initial_location,
+            recycle_items: Vec::new(),
+            recycle_selected: HashSet::new(),
+            recycle_error: None,
+            recycle_confirm: None,
             last_search_query: String::new(),
             context_menu: ContextMenuState::default(),
             sidebar_menu: SidebarMenuState::default(),
@@ -553,6 +565,7 @@ impl FinderView {
         if resolved != self.language {
             self.language = resolved;
             set_language(resolved);
+            self.refresh_tab_titles();
             self.status_text = SharedString::from(tr(Key::Ready));
             cx.notify();
         }
@@ -569,7 +582,10 @@ impl FinderView {
                     }
                 }
             }
-            Location::Fs(_) | Location::Shell { .. } | Location::Settings => {}
+            Location::Fs(_)
+            | Location::Shell { .. }
+            | Location::Settings
+            | Location::RecycleBin => {}
         }
         if self.dual_pane && self.right_path.is_dir() {
             dirs.push(self.right_path.clone());
@@ -628,7 +644,10 @@ impl FinderView {
     fn in_zip(&self) -> Option<(PathBuf, String)> {
         match &self.active_tab().location {
             Location::Zip { archive, inner_dir } => Some((archive.clone(), inner_dir.clone())),
-            Location::Fs(_) | Location::Shell { .. } | Location::Settings => None,
+            Location::Fs(_)
+            | Location::Shell { .. }
+            | Location::Settings
+            | Location::RecycleBin => None,
         }
     }
     pub(crate) fn in_shell(&self) -> bool {
@@ -661,7 +680,7 @@ impl FinderView {
                 .parent()
                 .map(|parent| parent.to_path_buf())
                 .unwrap_or_else(|| archive.clone()),
-            Location::Shell { .. } | Location::Settings => PathBuf::new(),
+            Location::Shell { .. } | Location::Settings | Location::RecycleBin => PathBuf::new(),
         }
     }
     fn current_selected(&self) -> &HashSet<String> {

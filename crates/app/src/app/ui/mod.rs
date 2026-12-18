@@ -3,6 +3,7 @@ use super::*;
 mod file_list;
 mod overlays;
 mod preview;
+mod recycle_bin;
 mod settings;
 mod sidebar;
 mod top_bar;
@@ -67,33 +68,37 @@ impl Render for FinderView {
 
         // Build each section before assembling the tree (each helper borrows `self` in turn).
         let is_settings = self.is_settings_tab();
+        let is_recycle_bin = self.is_recycle_bin_tab();
+        let is_special_page = is_settings || is_recycle_bin;
         let top_bar = self.render_top_bar(window, cx);
-        let settings_page = if is_settings {
+        let special_page = if is_settings {
             Some(self.render_settings_page(window, cx))
+        } else if is_recycle_bin {
+            Some(self.render_recycle_bin_page(window, cx))
         } else {
             None
         };
-        let sidebar = if is_settings {
+        let sidebar = if is_special_page {
             None
         } else {
             Some(self.render_sidebar(cx))
         };
-        let left_list = if is_settings {
+        let left_list = if is_special_page {
             None
         } else {
             Some(self.build_left_list(is_grid, grid_columns, cx))
         };
-        let right_list = if is_settings {
+        let right_list = if is_special_page {
             None
         } else {
             Some(self.build_right_list(cx))
         };
-        let preview_elements = if is_settings {
+        let preview_elements = if is_special_page {
             None
         } else {
             Some(self.render_preview_panel(cx))
         };
-        let overlays = if is_settings {
+        let overlays = if is_special_page {
             None
         } else {
             Some(self.render_overlays(window, cx))
@@ -136,8 +141,8 @@ impl Render for FinderView {
             })
             // ─── Top bar (tabs + navigation/address/search + command bar) ───
             .child(top_bar)
-            .when_some(settings_page, |this, page| this.child(page))
-            .when(!is_settings, |this| {
+            .when_some(special_page, |this, page| this.child(page))
+            .when(!is_special_page, |this| {
                 this
             // ─── Main content ─────────────────────────────
             .child(

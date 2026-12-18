@@ -627,9 +627,7 @@ impl FinderView {
                         );
                     }
                     None => {
-                        self.status_text = SharedString::from(
-                            tr(Key::StatusDropItemsOntoFolder),
-                        );
+                        self.status_text = SharedString::from(tr(Key::StatusDropItemsOntoFolder));
                         cx.notify();
                     }
                 }
@@ -650,8 +648,10 @@ impl FinderView {
                 }
                 let added = paths.len();
                 self.right_selected.extend(paths);
-                self.status_text =
-                    SharedString::from(tf(Key::StatusSelectedItems, &[&self.right_selected.len().to_string()]));
+                self.status_text = SharedString::from(tf(
+                    Key::StatusSelectedItems,
+                    &[&self.right_selected.len().to_string()],
+                ));
                 if added == 0 && !additive {
                     self.status_text = SharedString::from(tr(Key::StatusSelectionCleared));
                 }
@@ -661,8 +661,10 @@ impl FinderView {
                     self.current_selected_mut().clear();
                 }
                 self.current_selected_mut().extend(paths);
-                self.status_text =
-                    SharedString::from(tf(Key::StatusSelectedItems, &[&self.current_selected().len().to_string()]));
+                self.status_text = SharedString::from(tf(
+                    Key::StatusSelectedItems,
+                    &[&self.current_selected().len().to_string()],
+                ));
             }
             self.refresh_preview_for_selection(cx);
             cx.notify();
@@ -819,6 +821,11 @@ impl FinderView {
         let shift = modifiers.shift;
 
         if self.compress_dialog.is_some() {
+            return;
+        }
+
+        if self.is_recycle_bin_tab() {
+            self.on_recycle_bin_key(key, control, cx);
             return;
         }
 
@@ -1021,7 +1028,10 @@ impl FinderView {
                         }
                         if self.in_zip().is_none() {
                             if let Err(error) = open_properties_dialog(&path) {
-                                self.status_text = SharedString::from(tf(Key::StatusCouldNotOpenProperties, &[&error.to_string()]));
+                                self.status_text = SharedString::from(tf(
+                                    Key::StatusCouldNotOpenProperties,
+                                    &[&error.to_string()],
+                                ));
                                 cx.notify();
                             }
                         }
@@ -1146,7 +1156,7 @@ impl FinderView {
         if !event.modifiers.control {
             return;
         }
-        if self.is_settings_tab() {
+        if self.is_settings_tab() || self.is_recycle_bin_tab() {
             return;
         }
 
@@ -1258,7 +1268,7 @@ impl FinderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.is_settings_tab() {
+        if self.is_settings_tab() || self.is_recycle_bin_tab() {
             return;
         }
         // Los clics derechos sobre ítems los manejan las filas (y cortan la propagación).

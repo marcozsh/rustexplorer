@@ -115,7 +115,9 @@ pub(crate) fn detect_system_language() -> Language {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let locale = std::env::var("LANG").unwrap_or_default().to_ascii_lowercase();
+        let locale = std::env::var("LANG")
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         language_from_locale_name(&locale)
     }
 }
@@ -534,9 +536,30 @@ define_i18n! {
     FolderDownloads: ["Downloads", "Descargas", "Téléchargements", "Downloads", "Downloads", "Загрузки"],
     FolderDocuments: ["Documents", "Documentos", "Documents", "Dokumente", "Documentos", "Документы"],
     FolderPictures: ["Pictures", "Imágenes", "Images", "Bilder", "Imagens", "Изображения"],
-    FolderHome: ["Home", "Inicio", "Accueil", "Startseite", "Início", "Домой"],
     PreviewLoadingDevice: ["Loading file from device...", "Cargando archivo del dispositivo…", "Chargement du fichier depuis l’appareil…", "Datei wird vom Gerät geladen…", "Carregando arquivo do dispositivo…", "Загрузка файла с устройства…"],
     PreviewInvalidPdf: ["Invalid PDF preview image", "Imagen de vista previa PDF no válida", "Image d’aperçu PDF invalide", "Ungültiges PDF-Vorschaubild", "Imagem de visualização PDF inválida", "Недопустимое изображение предпросмотра PDF"],
+
+    RecycleSubtitle: ["Deleted items from all drives", "Elementos eliminados de todas las unidades", "Éléments supprimés de tous les lecteurs", "Gelöschte Elemente aller Laufwerke", "Itens excluídos de todas as unidades", "Удалённые элементы со всех дисков"],
+    RecycleEmptyTitle: ["Recycle Bin is empty", "La papelera de reciclaje está vacía", "La corbeille est vide", "Der Papierkorb ist leer", "A lixeira está vazia", "Корзина пуста"],
+    RecycleEmptyHint: ["Files deleted from RustExplorer or Windows will appear here.", "Los archivos eliminados desde RustExplorer o Windows aparecerán aquí.", "Les fichiers supprimés depuis RustExplorer ou Windows apparaîtront ici.", "In RustExplorer oder Windows gelöschte Dateien erscheinen hier.", "Arquivos excluídos do RustExplorer ou do Windows aparecerão aqui.", "Удалённые в RustExplorer или Windows файлы появятся здесь."],
+    RecycleRestoreSelected: ["Restore selected", "Restaurar seleccionados", "Restaurer la sélection", "Auswahl wiederherstellen", "Restaurar selecionados", "Восстановить выбранное"],
+    RecycleDeletePermanently: ["Delete permanently", "Eliminar permanentemente", "Supprimer définitivement", "Endgültig löschen", "Excluir permanentemente", "Удалить навсегда"],
+    RecycleEmptyButton: ["Empty Recycle Bin", "Vaciar papelera", "Vider la corbeille", "Papierkorb leeren", "Esvaziar lixeira", "Очистить корзину"],
+    RecycleRefresh: ["Refresh", "Actualizar", "Actualiser", "Aktualisieren", "Atualizar", "Обновить"],
+    RecycleSelectAll: ["Select all", "Seleccionar todo", "Tout sélectionner", "Alle auswählen", "Selecionar tudo", "Выбрать все"],
+    RecycleOriginalLocation: ["Original location", "Ubicación original", "Emplacement d’origine", "Ursprünglicher Ort", "Local original", "Исходное расположение"],
+    RecycleDeleted: ["Deleted", "Eliminado", "Supprimé", "Gelöscht", "Excluído", "Удалён"],
+    RecycleItemRestored: ["Restored {0} item(s)", "{0} elemento(s) restaurado(s)", "{0} élément(s) restauré(s)", "{0} Element(e) wiederhergestellt", "{0} item(ns) restaurado(s)", "Восстановлено элементов: {0}"],
+    RecycleItemDeleted: ["Permanently deleted {0} item(s)", "{0} elemento(s) eliminado(s) permanentemente", "{0} élément(s) supprimé(s) définitivement", "{0} Element(e) endgültig gelöscht", "{0} item(ns) excluído(s) permanentemente", "Удалено навсегда элементов: {0}"],
+    RecycleBinEmptied: ["Recycle Bin emptied ({0} item(s))", "Papelera vaciada ({0} elemento(s))", "Corbeille vidée ({0} élément(s))", "Papierkorb geleert ({0} Element(e))", "Lixeira esvaziada ({0} item(ns))", "Корзина очищена (элементов: {0})"],
+    RecycleRestoreExists: ["Cannot restore {0}: destination already exists ({1})", "No se puede restaurar {0}: el destino ya existe ({1})", "Impossible de restaurer {0} : la destination existe déjà ({1})", "{0} kann nicht wiederhergestellt werden: Ziel existiert bereits ({1})", "Não é possível restaurar {0}: o destino já existe ({1})", "Не удалось восстановить {0}: назначение уже существует ({1})"],
+    RecycleRestoreFailed: ["Could not restore {0}: {1}", "No se pudo restaurar {0}: {1}", "Impossible de restaurer {0} : {1}", "{0} konnte nicht wiederhergestellt werden: {1}", "Não foi possível restaurar {0}: {1}", "Не удалось восстановить {0}: {1}"],
+    RecycleDeleteFailed: ["Could not delete {0}: {1}", "No se pudo eliminar {0}: {1}", "Impossible de supprimer {0} : {1}", "{0} konnte nicht gelöscht werden: {1}", "Não foi possível excluir {0}: {1}", "Не удалось удалить {0}: {1}"],
+    RecycleConfirmEmptyTitle: ["Empty Recycle Bin?", "¿Vaciar la papelera de reciclaje?", "Vider la corbeille ?", "Papierkorb leeren?", "Esvaziar a lixeira?", "Очистить корзину?"],
+    RecycleConfirmEmptyDesc: ["Permanently delete all {0} item(s)? This cannot be undone.", "¿Eliminar permanentemente los {0} elemento(s)? Esto no se puede deshacer.", "Supprimer définitivement les {0} élément(s) ? Action irréversible.", "Alle {0} Element(e) endgültig löschen? Dies kann nicht rückgängig gemacht werden.", "Excluir permanentemente todos os {0} item(ns)? Isso não pode ser desfeito.", "Удалить навсегда все элементы ({0})? Это действие необратимо."],
+    RecycleConfirmDeleteTitle: ["Delete permanently?", "¿Eliminar permanentemente?", "Supprimer définitivement ?", "Endgültig löschen?", "Excluir permanentemente?", "Удалить навсегда?"],
+    RecycleConfirmDeleteDesc: ["Permanently delete {0} selected item(s)? This cannot be undone.", "¿Eliminar permanentemente los {0} elemento(s) seleccionados? Esto no se puede deshacer.", "Supprimer définitivement les {0} élément(s) sélectionnés ? Action irréversible.", "{0} ausgewählte Element(e) endgültig löschen? Dies kann nicht rückgängig gemacht werden.", "Excluir permanentemente os {0} item(ns) selecionados? Isso não pode ser desfeito.", "Удалить навсегда выбранные элементы ({0})? Это действие необратимо."],
+    StatusMovedToRecycleBin: ["Moved {0} item(s) to Recycle Bin", "{0} elemento(s) movido(s) a la papelera de reciclaje", "{0} élément(s) déplacé(s) vers la corbeille", "{0} Element(e) in den Papierkorb verschoben", "{0} item(ns) movido(s) para a lixeira", "Перемещено в корзину элементов: {0}"],
 
     // ── Recycle Bin / misc ─────────────────────────────────────────────────
     RecycleBin: ["Recycle Bin", "Papelera de reciclaje", "Corbeille", "Papierkorb", "Lixeira", "Корзина"]
@@ -569,7 +592,7 @@ pub(crate) fn favorite_display_name(name: &str, path: &std::path::Path) -> Strin
             ("Pictures", Key::FolderPictures),
         ] {
             let candidate = home.join(folder).to_string_lossy().to_ascii_lowercase();
-            if path_key == candidate && (name.eq_ignore_ascii_case(folder) || name == tr(key)) {
+            if path_key == candidate {
                 return tr(key).to_string();
             }
         }
@@ -596,7 +619,25 @@ mod tests {
     fn resolves_explicit_language_preferences() {
         assert_eq!(LanguagePreference::Spanish.resolve(), Language::Spanish);
         assert_eq!(LanguagePreference::Russian.resolve(), Language::Russian);
-        assert_eq!(LanguagePreference::for_language(Language::French), LanguagePreference::French);
+        assert_eq!(
+            LanguagePreference::for_language(Language::French),
+            LanguagePreference::French
+        );
+    }
+
+    #[test]
+    fn localizes_builtin_location_titles() {
+        set_language(Language::English);
+        let settings_title = |location: Location| location.display_title();
+        assert_eq!(
+            settings_title(Location::Settings),
+            "Settings"
+        );
+        assert_eq!(settings_title(Location::RecycleBin), "Recycle Bin");
+        set_language(Language::Spanish);
+        assert_eq!(settings_title(Location::Settings), "Configuración");
+        assert_eq!(settings_title(Location::RecycleBin), "Papelera de reciclaje");
+        set_language(Language::English);
     }
 
     #[test]

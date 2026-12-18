@@ -7,6 +7,7 @@ mod navigation;
 #[cfg(target_os = "windows")]
 mod ole_drag;
 mod preview;
+mod recycle_bin;
 mod settings;
 mod tabs;
 mod toolbar;

@@ -201,7 +201,7 @@ El instalador se genera en `target\installer\RustExplorer-Setup.exe` y el archiv
 
 ### Automatización y releases
 
-El workflow `.github/workflows/build-installer.yml` se puede ejecutar manualmente (`workflow_dispatch`) y también se dispara al publicar una release en GitHub. Compila el portable y el instalador, sube los artefactos y adjunta `RustExplorer-Setup.exe` + `SHA256SUMS.txt` a la release. Para firmar en CI, configurar los secretos `SIGNING_PFX_BASE64` (PFX en base64) y `SIGNING_PFX_PASSWORD`.
+El workflow `.github/workflows/build-installer.yml` se puede ejecutar manualmente (`workflow_dispatch`, con input opcional `release_tag` para adjuntar a una release existente, p. ej. `release-7`) y también se dispara al publicar una release en GitHub (`release: published`). Instala Inno Setup 6.7.3 directamente desde GitHub verificando su SHA-256, compila el portable y el instalador, sube los artefactos y adjunta `RustExplorer-Setup.exe`, `SHA256SUMS.txt` y `rustexplorer.exe` a la release. Para firmar en CI, configurar los secretos `SIGNING_PFX_BASE64` (PFX en base64) y `SIGNING_PFX_PASSWORD`.
 
 La web enlaza el instalador con el asset estable `https://github.com/marcozsh/rustexplorer/releases/latest/download/RustExplorer-Setup.exe`.
 

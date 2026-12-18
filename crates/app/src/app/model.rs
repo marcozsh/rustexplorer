@@ -57,6 +57,9 @@ pub(crate) struct AppSettings {
     pub(crate) view_mode: Option<ViewMode>,
     #[serde(default)]
     pub(crate) theme: ThemePreference,
+    /// UI language preference (`System` follows the Windows display language).
+    #[serde(default)]
+    pub(crate) language: LanguagePreference,
     /// Folder opened on startup when no CLI path argument is provided.
     #[serde(default)]
     pub(crate) start_folder: Option<PathBuf>,
@@ -115,8 +118,8 @@ pub(crate) enum DragEffect {
 impl DragEffect {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            DragEffect::Copy => "Copy",
-            DragEffect::Move => "Move",
+            DragEffect::Copy => tr(Key::DragBadgeCopy),
+            DragEffect::Move => tr(Key::DragBadgeMove),
         }
     }
 }
@@ -223,8 +226,8 @@ impl Location {
             Location::Shell { crumbs } => crumbs
                 .last()
                 .map(|crumb| crumb.title.clone())
-                .unwrap_or_else(|| "Portable device".to_string()),
-            Location::Settings => "Settings".to_string(),
+                .unwrap_or_else(|| tr(Key::PortableDevice).to_string()),
+            Location::Settings => tr(Key::Settings).to_string(),
         }
     }
 }

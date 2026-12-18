@@ -24,10 +24,11 @@ impl Render for FinderView {
         let theme = self.theme;
         let total = self.cached_results.len();
         let selected = self.current_selected().len();
+        let total_text = total.to_string();
         let count_text = if self.search_input.text.is_empty() {
-            format!("{} items", total)
+            tf(Key::ItemsCount, &[&total_text])
         } else {
-            format!("{} results", total)
+            tf(Key::ResultsCount, &[&total_text])
         };
         let view_mode = self.view_mode;
         let is_grid = matches!(view_mode, ViewMode::Grid);
@@ -155,10 +156,10 @@ impl Render for FinderView {
                             .when(!is_grid, |this| this.child(
                                 div().flex_shrink_0().h(px(24.)).bg(theme.bg_secondary).border_b_1().border_color(theme.border)
                                     .flex().items_center().px_4()
-                                    .child(div().w(px(300.)).text_color(theme.text_secondary).text_xs().child("Name"))
-                                    .child(div().w(px(100.)).text_color(theme.text_secondary).text_xs().child("Size"))
-                                    .child(div().w(px(150.)).text_color(theme.text_secondary).text_xs().child("Modified"))
-                                    .child(div().flex_1().text_color(theme.text_secondary).text_xs().child("Type"))
+                                    .child(div().w(px(300.)).text_color(theme.text_secondary).text_xs().child(tr(Key::Name)))
+                                    .child(div().w(px(100.)).text_color(theme.text_secondary).text_xs().child(tr(Key::Size)))
+                                    .child(div().w(px(150.)).text_color(theme.text_secondary).text_xs().child(tr(Key::Modified)))
+                                    .child(div().flex_1().text_color(theme.text_secondary).text_xs().child(tr(Key::Type)))
                             ))
                             .child(
                                 div().flex_1().min_h(px(0.)).flex().flex_col()
@@ -212,10 +213,10 @@ impl Render for FinderView {
                                         })))
                                     .child(div().flex_shrink_0().h(px(24.)).bg(theme.bg_secondary).border_b_1().border_color(theme.border)
                                         .flex().items_center().px_4()
-                                        .child(div().flex_1().min_w(px(0.)).text_color(theme.text_secondary).text_xs().child("Name"))
-                                        .child(div().w(px(76.)).text_color(theme.text_secondary).text_xs().child("Size"))
-                                        .child(div().w(px(100.)).text_color(theme.text_secondary).text_xs().child("Modified"))
-                                        .child(div().w(px(64.)).text_color(theme.text_secondary).text_xs().child("Type")))
+                                        .child(div().flex_1().min_w(px(0.)).text_color(theme.text_secondary).text_xs().child(tr(Key::Name)))
+                                        .child(div().w(px(76.)).text_color(theme.text_secondary).text_xs().child(tr(Key::Size)))
+                                        .child(div().w(px(100.)).text_color(theme.text_secondary).text_xs().child(tr(Key::Modified)))
+                                        .child(div().w(px(64.)).text_color(theme.text_secondary).text_xs().child(tr(Key::Type))))
                                     .child(
                                         div().flex_1().min_h(px(0.)).flex().flex_col()
                                             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event, _, cx| {
@@ -241,11 +242,11 @@ impl Render for FinderView {
                         .child(div().text_color(theme.text_secondary).text_xs().truncate().child(self.status_text.clone())))
                     .child(div().flex().items_center().gap_4()
                         .child(div().text_color(theme.text_secondary).text_xs()
-                            .child(if selected > 0 { format!("{} selected", selected) } else { String::new() }))
+                            .child(if selected > 0 { tf(Key::SelectedCount, &[&selected.to_string()]) } else { String::new() }))
                         .child(div().text_color(if has_clipboard { theme.accent } else { theme.text_secondary }).text_xs()
                             .child(if has_clipboard { "📋" } else { "" }))
                         .child(div().text_color(if self.search_input.text.is_empty() { theme.text_secondary } else { theme.accent }).text_xs()
-                            .child(if self.search_input.text.is_empty() { "Ready" } else { "Searching..." })))
+                            .child(if self.search_input.text.is_empty() { tr(Key::Ready) } else { tr(Key::Searching) })))
             )
             // ─── Floating overlays (drag feedback, menus, dialogs) ───
             .children(overlays.unwrap())

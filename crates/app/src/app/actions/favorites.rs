@@ -88,7 +88,7 @@ impl FinderView {
     ) {
         let path_buf = PathBuf::from(path);
         if !path_buf.is_dir() {
-            self.status_text = SharedString::from("Only folders can be pinned to the sidebar");
+            self.status_text = SharedString::from(tr(Key::StatusOnlyFoldersPinned));
             cx.notify();
             return;
         }
@@ -132,7 +132,7 @@ impl FinderView {
             );
         }
         self.save_favorites();
-        self.status_text = SharedString::from(format!("Pinned {} to sidebar", display_name));
+        self.status_text = SharedString::from(tf(Key::StatusPinnedToSidebar, &[&display_name]));
         cx.notify();
     }
 
@@ -140,7 +140,7 @@ impl FinderView {
         if index < self.favorites.len() && self.favorites[index].pinned {
             let removed = self.favorites.remove(index);
             self.save_favorites();
-            self.status_text = SharedString::from(format!("Removed {} from sidebar", removed.name));
+            self.status_text = SharedString::from(tf(Key::StatusRemovedFromSidebar, &[&removed.name]));
             cx.notify();
         }
     }
@@ -173,7 +173,7 @@ impl FinderView {
         let insert_at = adjusted.min(self.favorites.len());
         self.favorites.insert(insert_at, item);
         self.save_favorites();
-        self.status_text = SharedString::from("Sidebar position updated");
+        self.status_text = SharedString::from(tr(Key::StatusSidebarPositionUpdated));
         cx.notify();
     }
 

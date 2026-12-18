@@ -48,6 +48,8 @@ RustExplorer ist eine schnelle, native Alternative zum Windows-Explorer für all
 - **Portable oder installiert** — die einzelne `.exe` ohne Installation ausführen oder den optionalen Pro-Benutzer-Installer mit Verknüpfungen, Explorer-Integration und sauberer Deinstallation nutzen.
 - **Open Source (MIT)** — in Rust geschrieben, leicht zu prüfen, zu auditieren und zu erweitern.
 
+- **Sechs Oberflächensprachen** — Englisch, Spanisch, Französisch, Deutsch, Portugiesisch (Brasilien) und Russisch. Folgt standardmäßig der Anzeigesprache von Windows und ist in **Settings** änderbar.
+
 ## Screenshots
 
 <p align="center">

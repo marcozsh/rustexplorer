@@ -23,6 +23,7 @@ use crate::{archive, icons, pdf};
 
 mod actions;
 mod devices;
+mod i18n;
 mod model;
 mod portable;
 mod terminals;
@@ -30,6 +31,7 @@ mod ui;
 mod util;
 mod window_chrome;
 use devices::*;
+use i18n::*;
 use model::*;
 use portable::*;
 use terminals::*;
@@ -87,6 +89,10 @@ pub(crate) struct FinderView {
     // Appearance & settings
     theme_preference: ThemePreference,
     resolved_theme: ResolvedTheme,
+    /// Persisted language choice (`System` follows the Windows display language).
+    language_preference: LanguagePreference,
+    /// Resolved UI language currently in use.
+    language: Language,
     /// Configured startup folder (`None` = current working directory).
     start_folder_setting: Option<PathBuf>,
     /// Inline editing state for the start-folder field on the Settings page.
@@ -302,6 +308,9 @@ impl FinderView {
         let initial_view_mode = settings.view_mode.unwrap_or(ViewMode::Details);
         let theme_preference = settings.theme;
         let resolved_theme = resolve_theme(theme_preference);
+        let language_preference = settings.language;
+        let language = language_preference.resolve();
+        set_language(language);
         let configured_start = settings.start_folder.as_ref().and_then(|path| {
             let resolved = if path.is_absolute() {
                 path.clone()
@@ -322,7 +331,7 @@ impl FinderView {
             search_focused: false,
             current_listing: Vec::new(),
             cached_results: Vec::new(),
-            status_text: SharedString::from("Listo"),
+            status_text: SharedString::from(tr(Key::Ready)),
             focus_handle: cx.focus_handle(),
             tabs: vec![Tab::new_location(initial_location.clone())],
             active_tab: 0,
@@ -337,6 +346,8 @@ impl FinderView {
             last_grid_columns: 1,
             theme_preference,
             resolved_theme,
+            language_preference,
+            language,
             start_folder_setting: settings.start_folder.clone(),
             settings_start_edit: None,
             settings_error: None,
@@ -511,6 +522,7 @@ impl FinderView {
                 .await;
             let updated = this.update(cx, |view, cx| {
                 view.refresh_system_theme_if_needed(cx);
+                view.refresh_system_language_if_needed(cx);
             });
             if updated.is_err() {
                 break;
@@ -529,6 +541,19 @@ impl FinderView {
         if resolved != self.resolved_theme {
             self.resolved_theme = resolved;
             self.theme = palette_for_theme(resolved);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn refresh_system_language_if_needed(&mut self, cx: &mut Context<Self>) {
+        if self.language_preference != LanguagePreference::System {
+            return;
+        }
+        let resolved = detect_system_language();
+        if resolved != self.language {
+            self.language = resolved;
+            set_language(resolved);
+            self.status_text = SharedString::from(tr(Key::Ready));
             cx.notify();
         }
     }

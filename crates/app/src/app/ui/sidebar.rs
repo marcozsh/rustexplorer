@@ -30,7 +30,7 @@ impl FinderView {
                     .py_1()
                     .text_color(theme.text_secondary)
                     .text_xs()
-                    .child("Favorites"),
+                    .child(tr(Key::Favorites)),
             )
             .children(self.favorites.iter().enumerate().map(|(fav_index, fav)| {
                 let fav_path = fav.path.clone();
@@ -165,7 +165,11 @@ impl FinderView {
                                 .flex_1()
                                 .min_w(px(0.))
                                 .truncate()
-                                .child(format!("{} {}", icon, name)),
+                                .child(format!(
+                                "{} {}",
+                                icon,
+                                favorite_display_name(&name, &fav.path)
+                            )),
                         )
                         .when(pinned, |this| {
                             this.child(
@@ -221,7 +225,7 @@ impl FinderView {
                             .text_color(theme.text_secondary)
                             .child("\u{E713}"),
                     )
-                    .child("Settings")
+                    .child(tr(Key::Settings))
                     .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
                         this.open_settings_tab(cx);
                     })),

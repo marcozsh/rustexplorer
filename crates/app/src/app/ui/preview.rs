@@ -56,7 +56,7 @@ pub(crate) fn build_preview_body(
                             div()
                                 .text_color(theme.text_secondary)
                                 .text_sm()
-                                .child("Cargando vista previa…"),
+                                .child(tr(Key::PreviewLoading)),
                         )
                         .into_any_element(),
                     PreviewImageState::Failed | PreviewImageState::None => {
@@ -78,7 +78,7 @@ pub(crate) fn build_preview_body(
                                         div()
                                             .text_color(fallback_color)
                                             .text_sm()
-                                            .child("No se pudo cargar la vista previa")
+                                            .child(tr(Key::PreviewLoadFailed))
                                             .into_any_element()
                                     }),
                             )
@@ -145,7 +145,7 @@ pub(crate) fn build_preview_body(
                             div()
                                 .text_color(theme.text_secondary)
                                 .text_sm()
-                                .child("Renderizando página del PDF…"),
+                                .child(tr(Key::PreviewPdfRendering)),
                         )
                         .into_any_element(),
                     PreviewImageState::Failed | PreviewImageState::None => div()
@@ -160,7 +160,7 @@ pub(crate) fn build_preview_body(
                             div()
                                 .text_color(theme.text_secondary)
                                 .text_sm()
-                                .child("No se pudo renderizar el PDF"),
+                                .child(tr(Key::PreviewPdfFailed)),
                         )
                         .into_any_element(),
                 };
@@ -190,7 +190,7 @@ pub(crate) fn build_preview_body(
                                 .gap_2()
                                 .child(if pdf_page > 0 {
                                     dialog_button(
-                                        "◀ Anterior",
+                                        tr(Key::PreviewPrevious),
                                         theme,
                                         false,
                                         cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
@@ -203,11 +203,11 @@ pub(crate) fn build_preview_body(
                                     div().into_any_element()
                                 })
                                 .child(div().text_color(theme.text_primary).text_sm().child(
-                                    format!("Página {} de {}", pdf_page + 1, pdf_page_count),
+                                    tf(Key::PreviewPageOf, &[&(pdf_page + 1).to_string(), &pdf_page_count.to_string()]),
                                 ))
                                 .child(if pdf_page + 1 < pdf_page_count {
                                     dialog_button(
-                                        "Siguiente ▶",
+                                        tr(Key::PreviewNext),
                                         theme,
                                         false,
                                         cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
@@ -253,19 +253,19 @@ pub(crate) fn build_preview_body(
                     div()
                         .text_color(theme.text_primary)
                         .text_lg()
-                        .child("📁 Carpeta"),
+                        .child(tr(Key::PreviewFolder)),
                 )
                 .child(
                     div()
                         .text_color(theme.text_primary)
                         .text_sm()
-                        .child(format!("{} elementos", file_count)),
+                        .child(tf(Key::PreviewItemsCount, &[&file_count.to_string()])),
                 )
                 .child(
                     div()
                         .text_color(theme.text_secondary)
                         .text_sm()
-                        .child(format!("Tamaño: {}", format_size(*total_size))),
+                        .child(tf(Key::PreviewSize, &[&format_size(*total_size)])),
                 )
                 .into_any_element(),
             PreviewContent::Binary { size, mime_type } => div()
@@ -281,19 +281,19 @@ pub(crate) fn build_preview_body(
                     div()
                         .text_color(theme.text_primary)
                         .text_lg()
-                        .child("📄 Archivo binario"),
+                        .child(tr(Key::PreviewBinary)),
                 )
                 .child(
                     div()
                         .text_color(theme.text_primary)
                         .text_sm()
-                        .child(format!("Tamaño: {}", format_size(*size))),
+                        .child(tf(Key::PreviewSize, &[&format_size(*size)])),
                 )
                 .child(
                     div()
                         .text_color(theme.text_secondary)
                         .text_sm()
-                        .child(format!("Tipo: {}", mime_type)),
+                        .child(tf(Key::PreviewType, &[mime_type.as_str()])),
                 )
                 .into_any_element(),
             PreviewContent::Error(message) => div()
@@ -306,7 +306,7 @@ pub(crate) fn build_preview_body(
                     div()
                         .text_color(theme.accent_bright)
                         .text_sm()
-                        .child(format!("Error: {}", message)),
+                        .child(tf(Key::PreviewError, &[message.as_str()])),
                 )
                 .into_any_element(),
         }
@@ -323,7 +323,7 @@ pub(crate) fn build_preview_body(
                 div()
                     .text_color(theme.text_primary)
                     .text_sm()
-                    .child("Selecciona un archivo para previsualizar"),
+                    .child(tr(Key::PreviewSelectFile)),
             )
             .child(
                 div()
@@ -346,7 +346,7 @@ pub(crate) fn build_preview_body(
                 div()
                     .text_color(theme.text_secondary)
                     .text_sm()
-                    .child("Selecciona un archivo o presiona Space para previsualizar"),
+                    .child(tr(Key::PreviewSelectFileSpace)),
             )
             .into_any_element()
     }
@@ -415,7 +415,7 @@ impl FinderView {
                             div()
                                 .text_sm()
                                 .text_color(theme.text_primary)
-                                .child("Preview (Space)"),
+                                .child(tr(Key::PreviewTitle)),
                         )
                         .child(div().flex_1())
                         .child(

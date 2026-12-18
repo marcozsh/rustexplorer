@@ -11,6 +11,7 @@ impl FinderView {
         let mut settings = load_app_settings();
         settings.view_mode = Some(self.view_mode);
         settings.theme = self.theme_preference;
+        settings.language = self.language_preference;
         settings.start_folder = self.start_folder_setting.clone();
         if let Err(error) = save_app_settings(&settings) {
             tracing::warn!("Failed to save settings: {}", error);
@@ -30,7 +31,28 @@ impl FinderView {
         self.resolved_theme = resolved;
         self.theme = palette_for_theme(resolved);
         self.persist_settings();
-        self.status_text = SharedString::from(format!("Theme: {}", preference.label()));
+        self.status_text = SharedString::from(tf(Key::ThemeUpdated, &[tr(match preference {
+            ThemePreference::Light => Key::ThemeLight,
+            ThemePreference::Dark => Key::ThemeDark,
+            ThemePreference::System => Key::ThemeSystem,
+        })]));
+        cx.notify();
+    }
+
+    pub(crate) fn set_language_preference(
+        &mut self,
+        preference: LanguagePreference,
+        cx: &mut Context<Self>,
+    ) {
+        let resolved = preference.resolve();
+        if self.language_preference == preference && self.language == resolved {
+            return;
+        }
+        self.language_preference = preference;
+        self.language = resolved;
+        set_language(resolved);
+        self.persist_settings();
+        self.status_text = SharedString::from(tr(Key::LanguageUpdated));
         cx.notify();
     }
 
@@ -69,7 +91,7 @@ impl FinderView {
             self.settings_start_edit = None;
             self.settings_error = None;
             self.persist_settings();
-            self.status_text = SharedString::from("Start folder reset to default");
+            self.status_text = SharedString::from(tr(Key::StartFolderReset));
             cx.notify();
             return;
         }
@@ -91,7 +113,7 @@ impl FinderView {
                 .join(path);
         }
         if !path.is_dir() {
-            self.settings_error = Some(format!("Folder not found: {}", raw));
+            self.settings_error = Some(tf(Key::FolderNotFound, &[&raw]));
             cx.notify();
             return;
         }
@@ -99,7 +121,7 @@ impl FinderView {
         self.settings_start_edit = None;
         self.settings_error = None;
         self.persist_settings();
-        self.status_text = SharedString::from("Start folder updated");
+        self.status_text = SharedString::from(tr(Key::StartFolderUpdated));
         cx.notify();
     }
 
@@ -108,7 +130,7 @@ impl FinderView {
         self.settings_start_edit = None;
         self.settings_error = None;
         self.persist_settings();
-        self.status_text = SharedString::from("Start folder reset to default");
+        self.status_text = SharedString::from(tr(Key::StartFolderReset));
         cx.notify();
     }
 
@@ -123,7 +145,7 @@ impl FinderView {
             self.settings_start_edit = None;
             self.settings_error = None;
             self.persist_settings();
-            self.status_text = SharedString::from("Start folder updated");
+            self.status_text = SharedString::from(tr(Key::StartFolderUpdated));
             cx.notify();
         }
     }

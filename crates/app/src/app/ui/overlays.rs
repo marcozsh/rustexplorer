@@ -74,7 +74,7 @@ impl FinderView {
             let y = drag.current.y / px(1.) + 12.0;
             let has_target = drag.hover.is_some();
             let badge = match drag.hover.as_ref() {
-                Some(DropDestination::SidebarPin(_)) => Some("Pin to sidebar".to_string()),
+                Some(DropDestination::SidebarPin(_)) => Some(tr(Key::DragBadgePin).to_string()),
                 Some(_) => drag.effect.map(|effect| effect.label().to_string()),
                 None => None,
             };
@@ -276,11 +276,11 @@ impl FinderView {
                                 .font_family(X_UI_FONT)
                                 .text_size(px(11.))
                                 .text_color(theme.chrome_text_dim)
-                                .child("Sort by"),
+                                .child(tr(Key::SortBy)),
                         )
                         .child(x_option_menu_item(
                             "sort-name",
-                            "Name",
+                            tr(Key::Name),
                             sort_mode == SortMode::Name,
                             ToolbarAction::SetSortName,
                             theme,
@@ -288,7 +288,7 @@ impl FinderView {
                         ))
                         .child(x_option_menu_item(
                             "sort-type",
-                            "Type",
+                            tr(Key::Type),
                             sort_mode == SortMode::Type,
                             ToolbarAction::SetSortType,
                             theme,
@@ -296,7 +296,7 @@ impl FinderView {
                         ))
                         .child(x_option_menu_item(
                             "sort-modified",
-                            "Modified date",
+                            tr(Key::ModifiedDate),
                             sort_mode == SortMode::Modified,
                             ToolbarAction::SetSortModified,
                             theme,
@@ -304,7 +304,7 @@ impl FinderView {
                         ))
                         .child(x_option_menu_item(
                             "sort-size",
-                            "Size",
+                            tr(Key::Size),
                             sort_mode == SortMode::Size,
                             ToolbarAction::SetSortSize,
                             theme,
@@ -313,7 +313,7 @@ impl FinderView {
                         .child(ctx_sep(theme))
                         .child(x_option_menu_item(
                             "sort-ascending",
-                            "Ascending",
+                            tr(Key::Ascending),
                             !sort_descending,
                             ToolbarAction::SetSortAscending,
                             theme,
@@ -321,7 +321,7 @@ impl FinderView {
                         ))
                         .child(x_option_menu_item(
                             "sort-descending",
-                            "Descending",
+                            tr(Key::Descending),
                             sort_descending,
                             ToolbarAction::SetSortDescending,
                             theme,
@@ -354,20 +354,20 @@ impl FinderView {
             (
                 8.0,
                 190.0,
-                "New",
+                tr(Key::New),
                 vec![
-                    ("\u{E8F4}", "Folder", ToolbarAction::NewFolder),
-                    ("\u{E7C3}", "File", ToolbarAction::NewFile),
+                    ("\u{E8F4}", tr(Key::Folder), ToolbarAction::NewFolder),
+                    ("\u{E7C3}", tr(Key::File), ToolbarAction::NewFile),
                 ],
             )
         } else {
             (
                 370.0,
                 180.0,
-                "View",
+                tr(Key::View),
                 vec![
-                    ("\u{E8FD}", "Details", ToolbarAction::ViewDetails),
-                    ("\u{E80A}", "Large icons", ToolbarAction::ViewGrid),
+                    ("\u{E8FD}", tr(Key::Details), ToolbarAction::ViewDetails),
+                    ("\u{E80A}", tr(Key::LargeIcons), ToolbarAction::ViewGrid),
                 ],
             )
         };
@@ -504,9 +504,9 @@ impl FinderView {
             && !compress_formats.is_empty()
             && self.active_directory_path().is_dir();
         let ctx_extract_label = if ctx_is_other_archive {
-            "📦 Extract with..."
+            tr(Key::CtxExtractWith)
         } else {
-            "📦 Extract here"
+            tr(Key::CtxExtractHere)
         };
         let ctx_can_copy = ctx_sel_count > 0 && !context_in_zip;
         let ctx_can_paste = ctx_has_clipboard && !context_in_zip;
@@ -676,11 +676,11 @@ impl FinderView {
                         .py_1()
                         .when(any_primary, |this| {
                             this.when(ctx_can_open, |this| {
-                                this.child(ctx_item("📂 Open", theme, cx, ContextMenuAction::Open))
+                                this.child(ctx_item(tr(Key::CtxOpen), theme, cx, ContextMenuAction::Open))
                             })
                             .when(ctx_can_open_with, |this| {
                                 this.child(ctx_item(
-                                    "🧩 Open with...",
+                                    tr(Key::CtxOpenWith),
                                     theme,
                                     cx,
                                     ContextMenuAction::OpenWith,
@@ -688,7 +688,7 @@ impl FinderView {
                             })
                             .when(ctx_can_new_tab, |this| {
                                 this.child(ctx_item(
-                                    "📑 Open in new tab",
+                                    tr(Key::CtxOpenInNewTab),
                                     theme,
                                     cx,
                                     ContextMenuAction::OpenInNewTab,
@@ -696,7 +696,7 @@ impl FinderView {
                             })
                             .when(ctx_can_pin, |this| {
                                 this.child(ctx_item(
-                                    "📌 Pin to sidebar",
+                                    tr(Key::CtxPinToSidebar),
                                     theme,
                                     cx,
                                     ContextMenuAction::PinToSidebar,
@@ -704,7 +704,7 @@ impl FinderView {
                             })
                             .when(ctx_is_pinned, |this| {
                                 this.child(ctx_item(
-                                    "📌 Remove from sidebar",
+                                    tr(Key::CtxRemoveFromSidebar),
                                     theme,
                                     cx,
                                     ContextMenuAction::UnpinFromSidebar,
@@ -720,7 +720,7 @@ impl FinderView {
                             })
                             .when(ctx_can_compress, |this| {
                                 this.child(ctx_submenu_item(
-                                    "\u{1F4E6} Compress",
+                                    tr(Key::CtxCompress),
                                     theme,
                                     cx,
                                     self.context_menu.compress_submenu_open,
@@ -731,7 +731,7 @@ impl FinderView {
                             this.child(ctx_sep(theme))
                         })
                         .when(has_terminal, |this| {
-                            this.child(ctx_section_header("Open terminal here", theme))
+                            this.child(ctx_section_header(tr(Key::CtxOpenTerminalHere), theme))
                                 .children(terminals.iter().map(|kind| {
                                     ctx_item(
                                         kind.display_name(),
@@ -746,12 +746,12 @@ impl FinderView {
                         })
                         .when(any_edit, |this| {
                             this.when(ctx_can_copy, |this| {
-                                this.child(ctx_item("📋 Copy", theme, cx, ContextMenuAction::Copy))
-                                    .child(ctx_item("✂️ Cut", theme, cx, ContextMenuAction::Cut))
+                                this.child(ctx_item(tr(Key::CtxCopy), theme, cx, ContextMenuAction::Copy))
+                                    .child(ctx_item(tr(Key::CtxCut), theme, cx, ContextMenuAction::Cut))
                             })
                             .when(ctx_can_paste, |this| {
                                 this.child(ctx_item(
-                                    "📌 Paste",
+                                    tr(Key::CtxPaste),
                                     theme,
                                     cx,
                                     ContextMenuAction::Paste,
@@ -764,7 +764,7 @@ impl FinderView {
                         .when(any_modify, |this| {
                             this.when(ctx_can_delete, |this| {
                                 this.child(ctx_item_red(
-                                    "🗑 Delete",
+                                    tr(Key::CtxDelete),
                                     theme,
                                     cx,
                                     ContextMenuAction::Delete,
@@ -772,7 +772,7 @@ impl FinderView {
                             })
                             .when(ctx_can_rename, |this| {
                                 this.child(ctx_item(
-                                    "✏️ Rename",
+                                    tr(Key::CtxRename),
                                     theme,
                                     cx,
                                     ContextMenuAction::Rename,
@@ -784,14 +784,14 @@ impl FinderView {
                         })
                         .when(any_create, |this| {
                             this.child(ctx_item(
-                                "📁 New folder",
+                                tr(Key::CtxNewFolder),
                                 theme,
                                 cx,
                                 ContextMenuAction::NewFolder,
                             ))
                             .when(ctx_can_new_file, |this| {
                                 this.child(ctx_item(
-                                    "📄 New file",
+                                    tr(Key::CtxNewFile),
                                     theme,
                                     cx,
                                     ContextMenuAction::NewFile,
@@ -804,7 +804,7 @@ impl FinderView {
                         .when(any_tools, |this| {
                             this.when(ctx_can_bulk, |this| {
                                 this.child(ctx_item(
-                                    "🔄 Bulk rename",
+                                    tr(Key::CtxBulkRename),
                                     theme,
                                     cx,
                                     ContextMenuAction::BulkRename,
@@ -812,7 +812,7 @@ impl FinderView {
                             })
                             .when(ctx_can_search, |this| {
                                 this.child(ctx_item(
-                                    "🔎 Search content",
+                                    tr(Key::CtxSearchContent),
                                     theme,
                                     cx,
                                     ContextMenuAction::SearchContent,
@@ -823,30 +823,30 @@ impl FinderView {
                             this.child(ctx_sep(theme))
                         })
                         .when(any_tags, |this| {
-                            this.child(ctx_section_header("Color Tags", theme))
-                                .child(ctx_item("● Red", theme, cx, ContextMenuAction::TagRed))
+                            this.child(ctx_section_header(tr(Key::CtxColorTags), theme))
+                                .child(ctx_item(tr(Key::CtxTagRed), theme, cx, ContextMenuAction::TagRed))
                                 .child(ctx_item(
-                                    "● Orange",
+                                    tr(Key::CtxTagOrange),
                                     theme,
                                     cx,
                                     ContextMenuAction::TagOrange,
                                 ))
                                 .child(ctx_item(
-                                    "● Yellow",
+                                    tr(Key::CtxTagYellow),
                                     theme,
                                     cx,
                                     ContextMenuAction::TagYellow,
                                 ))
-                                .child(ctx_item("● Green", theme, cx, ContextMenuAction::TagGreen))
-                                .child(ctx_item("● Blue", theme, cx, ContextMenuAction::TagBlue))
+                                .child(ctx_item(tr(Key::CtxTagGreen), theme, cx, ContextMenuAction::TagGreen))
+                                .child(ctx_item(tr(Key::CtxTagBlue), theme, cx, ContextMenuAction::TagBlue))
                                 .child(ctx_item(
-                                    "● Purple",
+                                    tr(Key::CtxTagPurple),
                                     theme,
                                     cx,
                                     ContextMenuAction::TagPurple,
                                 ))
                                 .child(ctx_item(
-                                    "○ Remove tag",
+                                    tr(Key::CtxTagRemove),
                                     theme,
                                     cx,
                                     ContextMenuAction::TagRemove,
@@ -858,14 +858,14 @@ impl FinderView {
                         .when(any_info, |this| {
                             this.when(ctx_has_target, |this| {
                                 this.child(ctx_item(
-                                    "📎 Copy path",
+                                    tr(Key::CtxCopyPath),
                                     theme,
                                     cx,
                                     ContextMenuAction::CopyPath,
                                 ))
                             })
                             .child(ctx_item(
-                                "ℹ️ Properties",
+                                tr(Key::CtxProperties),
                                 theme,
                                 cx,
                                 ContextMenuAction::Properties,
@@ -973,26 +973,26 @@ impl FinderView {
                         .flex_col()
                         .py_1()
                         .child(sidebar_menu_item(
-                            "📑 Open in new tab",
+                            tr(Key::CtxOpenInNewTab),
                             theme,
                             cx,
                             SidebarMenuAction::OpenInNewTab,
                         ))
                         .child(sidebar_menu_item(
-                            "🪟 Open in new window",
+                            tr(Key::CtxOpenInNewWindow),
                             theme,
                             cx,
                             SidebarMenuAction::OpenInNewWindow,
                         ))
                         .child(sidebar_menu_item(
-                            "📋 Copy as path",
+                            tr(Key::CtxCopyAsPath),
                             theme,
                             cx,
                             SidebarMenuAction::CopyPath,
                         ))
                         .when(can_unpin, |this| {
                             this.child(ctx_sep(theme)).child(sidebar_menu_item(
-                                "\u{1F4CC} Unpin from Quick access",
+                                tr(Key::CtxRemoveFromSidebar),
                                 theme,
                                 cx,
                                 SidebarMenuAction::Unpin,
@@ -1000,7 +1000,7 @@ impl FinderView {
                         })
                         .child(ctx_sep(theme))
                         .child(sidebar_menu_item(
-                            "ℹ️ Properties",
+                            tr(Key::CtxProperties),
                             theme,
                             cx,
                             SidebarMenuAction::Properties,
@@ -1023,13 +1023,13 @@ impl FinderView {
         if self.rename_state.active {
             out.push(
                 dialog_overlay(
-                    "Rename",
+                    tr(Key::RenameTitle),
                     &self.rename_state.input,
                     InputKind::Rename,
-                    "Enter name...",
+                    tr(Key::EnterNamePlaceholder),
                     caret_visible,
-                    "OK (Enter)",
-                    "Cancel (Esc)",
+                    tr(Key::OkEnter),
+                    tr(Key::CancelEsc),
                     DialogKind::Rename,
                     theme,
                     window,
@@ -1041,19 +1041,19 @@ impl FinderView {
 
         if let Some(input) = self.create_input.as_ref() {
             let label = if input.is_dir {
-                "New folder"
+                tr(Key::NewFolderTitle)
             } else {
-                "New file"
+                tr(Key::NewFileTitle)
             };
             out.push(
                 dialog_overlay(
                     label,
                     &input.input,
                     InputKind::Create,
-                    "Enter name...",
+                    tr(Key::EnterNamePlaceholder),
                     caret_visible,
-                    "Create (Enter)",
-                    "Cancel (Esc)",
+                    tr(Key::CreateEnter),
+                    tr(Key::CancelEsc),
                     DialogKind::Create,
                     theme,
                     window,
@@ -1066,13 +1066,13 @@ impl FinderView {
         if self.bulk_rename.active {
             out.push(
                 dialog_overlay(
-                    "Bulk Rename (find)",
+                    tr(Key::BulkRenameTitle),
                     &self.bulk_rename.input,
                     InputKind::BulkRename,
-                    "Pattern...",
+                    tr(Key::PatternPlaceholder),
                     caret_visible,
-                    "Rename (Enter)",
-                    "Cancel (Esc)",
+                    tr(Key::RenameEnter),
+                    tr(Key::CancelEsc),
                     DialogKind::BulkRename,
                     theme,
                     window,
@@ -1089,7 +1089,7 @@ impl FinderView {
                 InputKind::ContentSearch,
                 true,
                 caret_visible,
-                "Search text...",
+                tr(Key::SearchTextPlaceholder),
                 theme.text_primary,
                 theme.chrome_text_dim,
                 theme.bg_primary,
@@ -1133,7 +1133,7 @@ impl FinderView {
                                 div()
                                     .text_sm()
                                     .text_color(theme.text_primary)
-                                    .child("Search content"),
+                                    .child(tr(Key::SearchContentTitle)),
                             )
                             .child(
                                 div()
@@ -1173,7 +1173,7 @@ impl FinderView {
                                     .gap_2()
                                     .justify_end()
                                     .child(dialog_button(
-                                        "Search (Enter)",
+                                        tr(Key::SearchEnter),
                                         theme,
                                         true,
                                         cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
@@ -1181,7 +1181,7 @@ impl FinderView {
                                         }),
                                     ))
                                     .child(dialog_button(
-                                        "Cancel (Esc)",
+                                        tr(Key::CancelEsc),
                                         theme,
                                         false,
                                         cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
@@ -1228,7 +1228,7 @@ impl FinderView {
                             .bg(theme.accent)
                             .rounded(px(4.))
                             .into_any_element(),
-                        "Working...".to_string(),
+                        tr(Key::Working).to_string(),
                     )
                 };
             out.push(

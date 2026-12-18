@@ -200,7 +200,7 @@ impl FinderView {
                 InputKind::Address,
                 address_focused,
                 caret_visible,
-                "Type a path...",
+                tr(Key::TypePathPlaceholder),
                 theme.chrome_text,
                 theme.chrome_text_dim,
                 theme.field_bg,
@@ -212,7 +212,7 @@ impl FinderView {
         });
         let search_focused = self.search_focused && !self.has_primary_input();
         let search_empty = self.search_input.text.is_empty();
-        let search_placeholder = format!("Search {}", self.active_tab().title);
+        let search_placeholder = tf(Key::SearchPlaceholder, &[&self.active_tab().title]);
         let search_editor = render_text_input_content(
             &self.search_input,
             InputKind::Search,
@@ -502,7 +502,7 @@ impl FinderView {
                     .child(x_labeled_button(
                         "new-btn",
                         "\u{E710}",
-                        "New",
+                        tr(Key::New),
                         "\u{E70D}",
                         84.0,
                         can_create,
@@ -567,7 +567,7 @@ impl FinderView {
                     .child(x_labeled_button(
                         "cmd-sort",
                         "\u{E8CB}",
-                        "Sort",
+                        tr(Key::Sort),
                         "\u{E70D}",
                         84.0,
                         true,
@@ -580,7 +580,7 @@ impl FinderView {
                     .child(x_labeled_button(
                         "cmd-view",
                         "\u{E8A9}",
-                        "View",
+                        tr(Key::View),
                         "\u{E70D}",
                         84.0,
                         true,

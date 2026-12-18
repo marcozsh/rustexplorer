@@ -18,12 +18,12 @@ impl FinderView {
             ToolbarAction::Up => self.navigate_to_parent(cx),
             ToolbarAction::Refresh => {
                 self.refresh_active_listing();
-                self.status_text = SharedString::from("Refreshed");
+                self.status_text = SharedString::from(tr(Key::StatusRefreshed));
             }
             ToolbarAction::NewFolder => {
                 if self.in_zip().is_some() {
                     self.status_text =
-                        SharedString::from("New folder is not available inside a ZIP archive");
+                        SharedString::from(tr(Key::StatusNewFolderUnavailableZip));
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: true,
@@ -35,10 +35,10 @@ impl FinderView {
             ToolbarAction::NewFile => {
                 if self.in_shell() {
                     self.status_text =
-                        SharedString::from("New files are not supported on portable devices");
+                        SharedString::from(tr(Key::StatusNewFilesPortable));
                 } else if self.in_zip().is_some() {
                     self.status_text =
-                        SharedString::from("New file is not available inside a ZIP archive");
+                        SharedString::from(tr(Key::StatusNewFileUnavailableZip));
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: false,
@@ -61,34 +61,31 @@ impl FinderView {
             | ToolbarAction::SetSortType
             | ToolbarAction::SetSortModified
             | ToolbarAction::SetSortSize => {
-                let (mode, label) = match action {
-                    ToolbarAction::SetSortName => (SortMode::Name, "name"),
-                    ToolbarAction::SetSortType => (SortMode::Type, "type"),
-                    ToolbarAction::SetSortModified => (SortMode::Modified, "modified date"),
-                    ToolbarAction::SetSortSize => (SortMode::Size, "size"),
+                let (mode, label_key) = match action {
+                    ToolbarAction::SetSortName => (SortMode::Name, Key::Name),
+                    ToolbarAction::SetSortType => (SortMode::Type, Key::Type),
+                    ToolbarAction::SetSortModified => (SortMode::Modified, Key::ModifiedDate),
+                    ToolbarAction::SetSortSize => (SortMode::Size, Key::Size),
                     _ => unreachable!(),
                 };
                 self.sort_mode = mode;
                 self.apply_sort();
-                self.status_text = SharedString::from(format!(
-                    "Sorted by {} ({})",
-                    label,
-                    if self.sort_descending {
-                        "descending"
-                    } else {
-                        "ascending"
-                    }
-                ));
+                let direction = if self.sort_descending {
+                    tr(Key::Descending)
+                } else {
+                    tr(Key::Ascending)
+                };
+                self.status_text = SharedString::from(tf(Key::StatusSortedBy, &[tr(label_key), direction]));
             }
             ToolbarAction::SetSortAscending => {
                 self.sort_descending = false;
                 self.apply_sort();
-                self.status_text = SharedString::from("Sorted ascending");
+                self.status_text = SharedString::from(tr(Key::StatusSortedAscending));
             }
             ToolbarAction::SetSortDescending => {
                 self.sort_descending = true;
                 self.apply_sort();
-                self.status_text = SharedString::from("Sorted descending");
+                self.status_text = SharedString::from(tr(Key::StatusSortedDescending));
             }
             ToolbarAction::ViewDetails => self.set_view_mode(ViewMode::Details),
             ToolbarAction::ViewGrid => self.set_view_mode(ViewMode::Grid),

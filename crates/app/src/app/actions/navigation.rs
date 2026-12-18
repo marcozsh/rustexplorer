@@ -28,7 +28,7 @@ impl FinderView {
                     Ok(entries) => entries,
                     Err(error) => {
                         tracing::error!("{}", error);
-                        self.status_text = SharedString::from(format!("ZIP error: {}", error));
+                        self.status_text = SharedString::from(tf(Key::StatusZipError, &[&error]));
                         Vec::new()
                     }
                 }
@@ -62,7 +62,7 @@ impl FinderView {
                         Err(error) => {
                             tracing::warn!("Portable folder error: {}", error);
                             self.status_text =
-                                SharedString::from(format!("Portable device error: {}", error));
+                                SharedString::from(tf(Key::StatusPortableDeviceError, &[&error]));
                         }
                     }
                 }
@@ -395,7 +395,7 @@ impl FinderView {
     ) {
         let archive_owned = archive.to_path_buf();
         let inner_owned = inner_path.to_string();
-        self.status_text = SharedString::from(format!("Extracting {}...", inner_owned));
+        self.status_text = SharedString::from(tf(Key::StatusExtracting, &[&inner_owned]));
         let task = cx
             .background_executor()
             .spawn(async move { archive::extract_zip_entry_to_temp(&archive_owned, &inner_owned) });
@@ -406,7 +406,7 @@ impl FinderView {
                     view.open_file(&temp_path.to_string_lossy(), cx);
                 }
                 Err(error) => {
-                    view.status_text = SharedString::from(format!("ZIP error: {}", error));
+                    view.status_text = SharedString::from(tf(Key::StatusZipError, &[&error]));
                     cx.notify();
                 }
             });
@@ -485,7 +485,7 @@ impl FinderView {
             match self.current_location() {
                 Location::Fs(base) => target = base.join(target),
                 _ => {
-                    self.status_text = SharedString::from(format!("Path not found: {}", raw));
+                    self.status_text = SharedString::from(tf(Key::StatusPathNotFound, &[&raw]));
                     cx.notify();
                     return;
                 }
@@ -505,14 +505,14 @@ impl FinderView {
             if let Some(parent) = target.parent().map(|p| p.to_path_buf()) {
                 if parent.is_dir() {
                     self.address_edit = None;
-                    self.status_text = SharedString::from(format!("Opened {}", parent.display()));
+                    self.status_text = SharedString::from(tf(Key::StatusOpenedPath, &[&parent.display().to_string()]));
                     self.navigate_to(parent, cx);
                     self.reveal_created_entry(&target, cx);
                     return;
                 }
             }
         }
-        self.status_text = SharedString::from(format!("Path not found: {}", raw));
+        self.status_text = SharedString::from(tf(Key::StatusPathNotFound, &[&raw]));
         cx.notify();
     }
 
@@ -567,7 +567,7 @@ impl FinderView {
                 );
             }
             Err(error) => {
-                self.status_text = SharedString::from(format!("Could not open device: {}", error));
+                self.status_text = SharedString::from(tf(Key::StatusCouldNotOpenDevice, &[&error]));
                 cx.notify();
             }
         }
@@ -593,7 +593,7 @@ impl FinderView {
                 );
             }
             Err(error) => {
-                self.status_text = SharedString::from(format!("Could not open device: {}", error));
+                self.status_text = SharedString::from(tf(Key::StatusCouldNotOpenDevice, &[&error]));
                 cx.notify();
             }
         }
@@ -671,7 +671,7 @@ impl FinderView {
             self.current_selected_mut().clear();
             self.current_selected_mut().extend(paths);
         }
-        self.status_text = SharedString::from(format!("Selected {} items", count));
+        self.status_text = SharedString::from(tf(Key::StatusSelectedItems, &[&count.to_string()]));
         self.refresh_preview_for_selection(cx);
         cx.notify();
     }

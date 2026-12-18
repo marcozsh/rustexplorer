@@ -236,11 +236,11 @@ pub(crate) fn drive_info_for(root: &std::path::Path, drive_name: &str) -> Option
     let label = if label.is_empty() {
         // GetDriveTypeW: 2 = removable, 3 = fixed, 4 = remote, 5 = CD-ROM.
         match unsafe { GetDriveTypeW(wide.as_ptr()) } {
-            2 => "Removable Disk",
-            3 => "Local Disk",
-            4 => "Network Drive",
-            5 => "CD Drive",
-            _ => "Disk",
+            2 => tr(Key::DriveRemovable),
+            3 => tr(Key::DriveLocal),
+            4 => tr(Key::DriveNetwork),
+            5 => tr(Key::DriveCd),
+            _ => tr(Key::DriveDisk),
         }
         .to_string()
     } else {
@@ -255,10 +255,12 @@ pub(crate) fn drive_info_for(root: &std::path::Path, drive_name: &str) -> Option
     let used_fraction = ((total - total_free) as f64 / total as f64) as f32;
     Some(DriveInfo {
         title,
-        capacity_text: format!(
-            "{} free of {}",
-            format_drive_bytes(free_available),
-            format_drive_bytes(total)
+        capacity_text: tf(
+            Key::DriveCapacity,
+            &[
+                &format_drive_bytes(free_available),
+                &format_drive_bytes(total),
+            ],
         ),
         used_fraction,
     })
@@ -609,20 +611,24 @@ mod tests {
         let settings = AppSettings {
             view_mode: Some(ViewMode::Grid),
             theme: ThemePreference::Light,
+            language: LanguagePreference::Spanish,
             start_folder: Some(PathBuf::from("C:\\Users")),
         };
         let json = serde_json::to_string(&settings).unwrap();
         assert!(json.contains("\"grid\""));
         assert!(json.contains("\"light\""));
         assert!(json.contains("start_folder"));
+        assert!(json.contains("\"spanish\""));
         let restored: AppSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.view_mode, Some(ViewMode::Grid));
         assert_eq!(restored.theme, ThemePreference::Light);
         assert_eq!(restored.start_folder, Some(PathBuf::from("C:\\Users")));
+        assert_eq!(restored.language, LanguagePreference::Spanish);
         let defaulted: AppSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(defaulted.view_mode, None);
         assert_eq!(defaulted.theme, ThemePreference::System);
         assert_eq!(defaulted.start_folder, None);
+        assert_eq!(defaulted.language, LanguagePreference::System);
         assert_eq!(
             AppSettings::default()
                 .view_mode

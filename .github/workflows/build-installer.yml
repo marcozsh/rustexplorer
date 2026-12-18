@@ -1,0 +1,67 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --version=6.7.3 -y --no-progress
+
+      - name: Build portable executable and installer
+        shell: pwsh
+        env:
+          SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = ""
+          $tag = "${{ github.event.release.tag_name }}"
+          if ($tag -match '^release-(\d+)$') {
+            $version = "1.$($Matches[1]).0"
+          } elseif ($tag) {
+            $version = $tag.TrimStart('v', 'V')
+          }
+          $params = @{}
+          if ($version) { $params.Version = $version }
+          if ($env:SIGNING_PFX_BASE64) {
+            $certPath = Join-Path $env:RUNNER_TEMP "rustexplorer-signing.pfx"
+            [System.IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+            $params.CertificatePath = $certPath
+            $params.CertificatePassword = $env:SIGNING_PFX_PASSWORD
+          }
+          & ./installer/build-installer.ps1 @params
+
+      - name: Remove temporary signing certificate
+        if: always()
+        shell: pwsh
+        run: Remove-Item (Join-Path $env:RUNNER_TEMP "rustexplorer-signing.pfx") -Force -ErrorAction SilentlyContinue
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustexplorer-windows-installer
+          path: |
+            target/installer/RustExplorer-Setup.exe
+            target/installer/SHA256SUMS.txt
+            target/release/rustexplorer.exe
+
+      - name: Attach installer to GitHub release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload $env:RELEASE_TAG target/installer/RustExplorer-Setup.exe target/installer/SHA256SUMS.txt --clobber

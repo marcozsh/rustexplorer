@@ -2,6 +2,11 @@ name: Build Windows installer
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to attach the installer to (optional, e.g. release-7)"
+        required: false
+        type: string
   release:
     types: [published]
 
@@ -18,17 +23,36 @@ jobs:
 
       - name: Install Inno Setup
         shell: pwsh
-        run: choco install innosetup --version=6.7.3 -y --no-progress
+        run: |
+          $ErrorActionPreference = "Stop"
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe"
+          $expected = "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732"
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-6.7.3.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Inno Setup SHA256 mismatch: $actual" }
+          $process = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup installer failed with exit code $($process.ExitCode)" }
+          $candidates = @(
+            (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+            (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+            (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+          )
+          $iscc = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe was not found after installing Inno Setup" }
+          Write-Host "Using ISCC: $iscc"
 
       - name: Build portable executable and installer
         shell: pwsh
         env:
           SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
           SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+          RELEASE_TAG_INPUT: ${{ github.event.inputs.release_tag }}
         run: |
           $ErrorActionPreference = "Stop"
           $version = ""
           $tag = "${{ github.event.release.tag_name }}"
+          if (-not $tag) { $tag = $env:RELEASE_TAG_INPUT }
           if ($tag -match '^release-(\d+)$') {
             $version = "1.$($Matches[1]).0"
           } elseif ($tag) {
@@ -58,10 +82,12 @@ jobs:
             target/installer/SHA256SUMS.txt
             target/release/rustexplorer.exe
 
-      - name: Attach installer to GitHub release
-        if: github.event_name == 'release'
+      - name: Attach installer and portable to GitHub release
+        if: github.event_name == 'release' || github.event.inputs.release_tag != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload $env:RELEASE_TAG target/installer/RustExplorer-Setup.exe target/installer/SHA256SUMS.txt --clobber
+          RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          gh release upload $env:RELEASE_TAG target/installer/RustExplorer-Setup.exe target/installer/SHA256SUMS.txt target/release/rustexplorer.exe --clobber

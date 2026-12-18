@@ -84,6 +84,26 @@ pub(crate) fn get_favorites_path() -> PathBuf {
     app_data_dir().join("pinned.json")
 }
 
+pub(crate) fn get_settings_path() -> PathBuf {
+    app_data_dir().join("settings.json")
+}
+
+/// Load persistent UI preferences (missing or invalid files fall back to defaults).
+pub(crate) fn load_app_settings() -> AppSettings {
+    std::fs::read_to_string(get_settings_path())
+        .ok()
+        .and_then(|content| serde_json::from_str(&content).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn save_app_settings(settings: &AppSettings) -> std::io::Result<()> {
+    let dir = app_data_dir();
+    std::fs::create_dir_all(&dir)?;
+    let content = serde_json::to_string_pretty(settings)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
+    std::fs::write(get_settings_path(), content)
+}
+
 /// Información de una unidad de disco para mostrarla en la sidebar.
 #[derive(Clone)]
 pub(crate) struct DriveInfo {
@@ -477,5 +497,24 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&new).unwrap(), "old-data");
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn app_settings_roundtrip() {
+        let settings = AppSettings {
+            view_mode: Some(ViewMode::Grid),
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(json.contains("\"grid\""));
+        let restored: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.view_mode, Some(ViewMode::Grid));
+        let defaulted: AppSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(defaulted.view_mode, None);
+        assert_eq!(
+            AppSettings::default()
+                .view_mode
+                .unwrap_or(ViewMode::Details),
+            ViewMode::Details
+        );
     }
 }

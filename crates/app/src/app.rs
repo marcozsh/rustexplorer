@@ -282,6 +282,8 @@ impl FinderView {
         let tag_store = TagStore::load(&tags_path).unwrap_or_default();
 
         let device_watcher = device_watcher();
+        let settings = load_app_settings();
+        let initial_view_mode = settings.view_mode.unwrap_or(ViewMode::Details);
 
         let mut view = Self {
             theme: ArchDarkTheme::new(),
@@ -305,7 +307,7 @@ impl FinderView {
             right_history_index: 0,
             right_results: Vec::new(),
             right_selected: HashSet::new(),
-            view_mode: ViewMode::Details,
+            view_mode: initial_view_mode,
             last_grid_columns: 1,
             last_search_query: String::new(),
             context_menu: ContextMenuState::default(),

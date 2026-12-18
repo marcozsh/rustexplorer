@@ -574,10 +574,19 @@ impl FinderView {
 
     // ─── Preview ──────────────────────────────────────────────
 
+    pub(crate) fn save_view_mode(&self) {
+        let mut settings = load_app_settings();
+        settings.view_mode = Some(self.view_mode);
+        if let Err(error) = save_app_settings(&settings) {
+            tracing::warn!("Failed to save view mode: {}", error);
+        }
+    }
+
     pub(crate) fn set_view_mode(&mut self, mode: ViewMode) {
         if self.view_mode != mode {
             self.view_mode = mode;
             self.icon_scale = 1.0;
+            self.save_view_mode();
         }
     }
 }

@@ -71,6 +71,7 @@ Explorador de archivos de escritorio escrito en Rust con interfaz GPU usando [GP
 - **Vistas de archivos**:
   - Vista de detalles (columnas: nombre, tamaño, modificado, tipo)
   - Vista en cuadrícula con tarjetas: los nombres se ajustan en hasta 3 líneas (sin cortar el título en una sola línea) y las tarjetas tienen espacio reservado para el nombre completo y la etiqueta de color
+  - La vista elegida (**Details** o **Large icons**) se guarda automáticamente y se recuerda al volver a abrir la app (`%LOCALAPPDATA%\RustExplorer\settings.json`), incluso si se cambia con `Ctrl+1`/`Ctrl+2`, el menú **View** o `Ctrl+rueda`.
 - **Miniaturas de imágenes** en todas las vistas:
   - Generación en segundo plano con un pool fijo de 2 workers.
   - Solo se generan miniaturas de los elementos visibles.
@@ -164,7 +165,7 @@ cargo run --release
 cargo build --release
 ```
 
-> **Datos y persistencia:** los datos de la app viven en `%LOCALAPPDATA%\RustExplorer` (independiente del directorio de trabajo y de dónde esté el `.exe`): `pinned.json` (favoritos anclados), `tags.json` (etiquetas de color) y `thumbnails\` (miniaturas). Las versiones anteriores guardaban además `index.cache` + `index.root`; se eliminan automáticamente al iniciar la versión actual (ya no se construye un índice recursivo del árbol de carpetas). La primera vez que se ejecute esta versión desde una carpeta que todavía tenga los archivos viejos en el CWD (`.rustexplorer_pinned.json`, `.rustexplorer_tags.json` o los `.finder_*.json`), se migran automáticamente a `%LOCALAPPDATA%\RustExplorer`.
+> **Datos y persistencia:** los datos de la app viven en `%LOCALAPPDATA%\RustExplorer` (independiente del directorio de trabajo y de dónde esté el `.exe`): `pinned.json` (favoritos anclados), `tags.json` (etiquetas de color), `settings.json` (preferencias de interfaz, actualmente la vista Details/Large icons) y `thumbnails\` (miniaturas). Las versiones anteriores guardaban además `index.cache` + `index.root`; se eliminan automáticamente al iniciar la versión actual (ya no se construye un índice recursivo del árbol de carpetas). La primera vez que se ejecute esta versión desde una carpeta que todavía tenga los archivos viejos en el CWD (`.rustexplorer_pinned.json`, `.rustexplorer_tags.json` o los `.finder_*.json`), se migran automáticamente a `%LOCALAPPDATA%\RustExplorer`.
 >
 > **Carpeta inicial:** sin argumentos se usa el directorio de trabajo (`current_dir`); también se puede pasar una carpeta o un `.zip` como primer argumento (`rustexplorer.exe "C:\carpeta"`).
 

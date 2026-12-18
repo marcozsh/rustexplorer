@@ -867,6 +867,9 @@ impl FinderView {
                 }
             }
 
+            if self.view_mode != old_view {
+                self.save_view_mode();
+            }
             if self.view_mode != old_view || (self.icon_scale - old_scale).abs() > 0.001 {
                 cx.notify();
             }

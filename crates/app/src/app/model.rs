@@ -14,10 +14,18 @@ pub(crate) enum PreviewImageState {
 
 // ─── View modes ───────────────────────────────────────────────
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum ViewMode {
     Details,
     Grid,
+}
+
+/// Persistent application preferences (`%LOCALAPPDATA%\RustExplorer\settings.json`).
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub(crate) struct AppSettings {
+    #[serde(default)]
+    pub(crate) view_mode: Option<ViewMode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

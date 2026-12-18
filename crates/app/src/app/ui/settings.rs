@@ -63,18 +63,17 @@ impl FinderView {
         let caret_visible = self.caret_visible;
         let default_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let resolved_system_language = detect_system_language();
+        let update_available = self.update_available().cloned();
+        let update_checking = self.update_checking;
+        let update_downloading = self.update_downloading;
+        let update_progress = self.update_progress;
+        let update_error = self.update_error.clone();
+        let update_last_checked = self.update_cache.last_checked;
+        let app_mode = current_app_mode();
 
         let theme_options = [
-            (
-                ThemePreference::Light,
-                Key::ThemeLight,
-                Key::ThemeLightDesc,
-            ),
-            (
-                ThemePreference::Dark,
-                Key::ThemeDark,
-                Key::ThemeDarkDesc,
-            ),
+            (ThemePreference::Light, Key::ThemeLight, Key::ThemeLightDesc),
+            (ThemePreference::Dark, Key::ThemeDark, Key::ThemeDarkDesc),
             (
                 ThemePreference::System,
                 Key::ThemeSystem,
@@ -138,26 +137,27 @@ impl FinderView {
             None
         };
 
-        let language_options: Vec<(LanguagePreference, &'static str, &'static str)> = std::iter::once((
-            LanguagePreference::System,
-            tr(Key::LanguageSystem),
-            "system",
-        ))
-        .chain(Language::ALL.into_iter().map(|language| {
-            (
-                LanguagePreference::for_language(language),
-                language.native_name(),
-                match language {
-                    Language::English => "english",
-                    Language::Spanish => "spanish",
-                    Language::French => "french",
-                    Language::German => "german",
-                    Language::PortugueseBrazil => "portuguese_brazil",
-                    Language::Russian => "russian",
-                },
-            )
-        }))
-        .collect();
+        let language_options: Vec<(LanguagePreference, &'static str, &'static str)> =
+            std::iter::once((
+                LanguagePreference::System,
+                tr(Key::LanguageSystem),
+                "system",
+            ))
+            .chain(Language::ALL.into_iter().map(|language| {
+                (
+                    LanguagePreference::for_language(language),
+                    language.native_name(),
+                    match language {
+                        Language::English => "english",
+                        Language::Spanish => "spanish",
+                        Language::French => "french",
+                        Language::German => "german",
+                        Language::PortugueseBrazil => "portuguese_brazil",
+                        Language::Russian => "russian",
+                    },
+                )
+            }))
+            .collect();
 
         let language_cards = language_options
             .into_iter()
@@ -381,6 +381,150 @@ impl FinderView {
                 this.child(div().text_xs().text_color(theme.text_secondary).child(hint))
             });
 
+        let current_version_line = tf(
+            Key::CurrentVersion,
+            &[current_version(), tr(app_mode.label_key())],
+        );
+        let mut update_status: Vec<gpui::AnyElement> = Vec::new();
+        if update_downloading {
+            let label = update_progress
+                .map(|percent| tf(Key::DownloadingUpdatePercent, &[&percent.to_string()]))
+                .unwrap_or_else(|| tr(Key::DownloadingUpdate).to_string());
+            update_status.push(
+                div()
+                    .text_sm()
+                    .text_color(theme.accent)
+                    .child(label)
+                    .into_any_element(),
+            );
+        } else if update_checking {
+            update_status.push(
+                div()
+                    .text_sm()
+                    .text_color(theme.text_secondary)
+                    .child(tr(Key::CheckingForUpdates))
+                    .into_any_element(),
+            );
+        } else if let Some(release) = update_available.as_ref() {
+            update_status.push(
+                div()
+                    .text_sm()
+                    .text_color(theme.accent)
+                    .child(tf(Key::UpdateAvailableVersion, &[&release.version]))
+                    .into_any_element(),
+            );
+        } else if update_error.is_none() && update_last_checked > 0 {
+            update_status.push(
+                div()
+                    .text_sm()
+                    .text_color(theme.text_primary)
+                    .child(tr(Key::UpdateUpToDate))
+                    .into_any_element(),
+            );
+        } else if update_error.is_none() {
+            update_status.push(
+                div()
+                    .text_sm()
+                    .text_color(theme.text_secondary)
+                    .child(tr(Key::UpdateNeverChecked))
+                    .into_any_element(),
+            );
+        }
+        if !update_checking && !update_downloading {
+            if let Some(error) = update_error.as_ref() {
+                update_status.push(
+                    div()
+                        .text_sm()
+                        .text_color(theme.accent_bright)
+                        .child(error.message())
+                        .into_any_element(),
+                );
+            }
+        }
+
+        let check_enabled = !update_checking && !update_downloading;
+        let download_enabled =
+            update_available.is_some() && !update_checking && !update_downloading;
+        let check_label = if update_checking {
+            tr(Key::CheckingForUpdates)
+        } else {
+            tr(Key::CheckForUpdates)
+        };
+        let mut update_buttons: Vec<gpui::AnyElement> = Vec::new();
+        update_buttons.push(
+            settings_button(
+                "settings-check-updates",
+                check_label,
+                false,
+                check_enabled,
+                &theme,
+                cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                    this.check_for_updates_if_due(true, cx);
+                }),
+            )
+            .into_any_element(),
+        );
+        if update_available.is_some() {
+            let download_label = if update_downloading {
+                update_progress
+                    .map(|percent| tf(Key::DownloadingUpdatePercent, &[&percent.to_string()]))
+                    .unwrap_or_else(|| tr(Key::DownloadingUpdate).to_string())
+            } else {
+                tr(Key::UpdateDownloadInstall).to_string()
+            };
+            update_buttons.push(
+                settings_button(
+                    "settings-download-update",
+                    &download_label,
+                    true,
+                    download_enabled,
+                    &theme,
+                    cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                        this.start_update_download(cx);
+                    }),
+                )
+                .into_any_element(),
+            );
+            if !update_downloading {
+                update_buttons.push(
+                    settings_button(
+                        "settings-update-release",
+                        tr(Key::ViewReleaseNotes),
+                        false,
+                        !update_checking,
+                        &theme,
+                        cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                            this.open_update_release_page(cx);
+                        }),
+                    )
+                    .into_any_element(),
+                );
+            }
+        }
+
+        let updates_section = section_style(tr(Key::UpdatesTitle), tr(Key::UpdatesDesc))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(theme.text_primary)
+                    .child(current_version_line),
+            )
+            .children(update_status)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(8.))
+                    .children(update_buttons),
+            )
+            .when(update_last_checked > 0, |this| {
+                this.child(div().text_xs().text_color(theme.text_secondary).child(tf(
+                    Key::UpdateLastChecked,
+                    &[&format_last_checked(update_last_checked)],
+                )))
+            });
+
         let start_section = section_style(tr(Key::StartFolderTitle), tr(Key::StartFolderDesc))
             .child(div().flex().items_center().gap(px(8.)).child(start_field))
             .when_some(settings_error, |this, error| {
@@ -441,7 +585,8 @@ impl FinderView {
                     )
                     .child(appearance_section)
                     .child(language_section)
-                    .child(start_section),
+                    .child(start_section)
+                    .child(updates_section),
             )
             .into_any_element()
     }

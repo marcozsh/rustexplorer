@@ -11,3 +11,4 @@ mod recycle_bin;
 mod settings;
 mod tabs;
 mod toolbar;
+mod updates;

@@ -561,6 +561,28 @@ define_i18n! {
     RecycleConfirmDeleteDesc: ["Permanently delete {0} selected item(s)? This cannot be undone.", "¿Eliminar permanentemente los {0} elemento(s) seleccionados? Esto no se puede deshacer.", "Supprimer définitivement les {0} élément(s) sélectionnés ? Action irréversible.", "{0} ausgewählte Element(e) endgültig löschen? Dies kann nicht rückgängig gemacht werden.", "Excluir permanentemente os {0} item(ns) selecionados? Isso não pode ser desfeito.", "Удалить навсегда выбранные элементы ({0})? Это действие необратимо."],
     StatusMovedToRecycleBin: ["Moved {0} item(s) to Recycle Bin", "{0} elemento(s) movido(s) a la papelera de reciclaje", "{0} élément(s) déplacé(s) vers la corbeille", "{0} Element(e) in den Papierkorb verschoben", "{0} item(ns) movido(s) para a lixeira", "Перемещено в корзину элементов: {0}"],
 
+    // ── Updates ────────────────────────────────────────────────────────────
+    SidebarUpdateAvailable: ["Update available", "Actualización disponible", "Mise à jour disponible", "Update verfügbar", "Atualização disponível", "Доступно обновление"],
+    UpdatesTitle: ["Updates", "Actualizaciones", "Mises à jour", "Updates", "Atualizações", "Обновления"],
+    UpdatesDesc: ["Check GitHub Releases for a newer version of RustExplorer.", "Comprueba en GitHub Releases si hay una versión más reciente de RustExplorer.", "Vérifie sur GitHub Releases s’il existe une version plus récente de RustExplorer.", "Prüft auf GitHub Releases, ob eine neuere Version von RustExplorer verfügbar ist.", "Verifica no GitHub Releases se há uma versão mais recente do RustExplorer.", "Проверяет на GitHub Releases наличие более новой версии RustExplorer."],
+    CurrentVersion: ["Current version: {0} ({1})", "Versión actual: {0} ({1})", "Version actuelle : {0} ({1})", "Aktuelle Version: {0} ({1})", "Versão atual: {0} ({1})", "Текущая версия: {0} ({1})"],
+    UpdateModePortable: ["Portable", "Portátil", "Portable", "Portable", "Portátil", "Портативная"],
+    UpdateModeInstalled: ["Installed", "Instalada", "Installée", "Installiert", "Instalada", "Установленная"],
+    CheckForUpdates: ["Check for updates", "Buscar actualizaciones", "Rechercher des mises à jour", "Nach Updates suchen", "Verificar atualizações", "Проверить обновления"],
+    CheckingForUpdates: ["Checking for updates...", "Buscando actualizaciones…", "Recherche de mises à jour…", "Suche nach Updates…", "Verificando atualizações…", "Проверка обновлений…"],
+    UpdateUpToDate: ["RustExplorer is up to date.", "RustExplorer está actualizado.", "RustExplorer est à jour.", "RustExplorer ist auf dem neuesten Stand.", "O RustExplorer está atualizado.", "RustExplorer обновлён до последней версии."],
+    UpdateAvailableVersion: ["Update available: {0}", "Actualización disponible: {0}", "Mise à jour disponible : {0}", "Update verfügbar: {0}", "Atualização disponível: {0}", "Доступно обновление: {0}"],
+    UpdateLastChecked: ["Last checked: {0}", "Última comprobación: {0}", "Dernière vérification : {0}", "Zuletzt geprüft: {0}", "Última verificação: {0}", "Последняя проверка: {0}"],
+    UpdateNeverChecked: ["Not checked yet.", "Aún no se ha comprobado.", "Pas encore vérifié.", "Noch nicht geprüft.", "Ainda não verificado.", "Ещё не проверялось."],
+    UpdateDownloadInstall: ["Download and install", "Descargar e instalar", "Télécharger et installer", "Herunterladen und installieren", "Baixar e instalar", "Скачать и установить"],
+    DownloadingUpdate: ["Downloading update...", "Descargando actualización…", "Téléchargement de la mise à jour…", "Update wird heruntergeladen…", "Baixando atualização…", "Загрузка обновления…"],
+    DownloadingUpdatePercent: ["Downloading update... {0}%", "Descargando actualización… {0} %", "Téléchargement de la mise à jour… {0} %", "Update wird heruntergeladen… {0} %", "Baixando atualização… {0}%", "Загрузка обновления… {0}%"],
+    UpdateCheckFailed: ["Could not check for updates: {0}", "No se pudieron buscar actualizaciones: {0}", "Impossible de rechercher les mises à jour : {0}", "Updates konnten nicht gesucht werden: {0}", "Não foi possível verificar atualizações: {0}", "Не удалось проверить обновления: {0}"],
+    UpdateDownloadFailed: ["Could not download the update: {0}", "No se pudo descargar la actualización: {0}", "Impossible de télécharger la mise à jour : {0}", "Update konnte nicht heruntergeladen werden: {0}", "Não foi possível baixar a atualização: {0}", "Не удалось загрузить обновление: {0}"],
+    UpdateNoAsset: ["No compatible download was found for this version.", "No se encontró una descarga compatible para esta versión.", "Aucun téléchargement compatible trouvé pour cette version.", "Kein kompatibler Download für diese Version gefunden.", "Nenhum download compatível encontrado para esta versão.", "Не найдена совместимая загрузка для этой версии."],
+    UpdateLaunchFailed: ["Could not start the update: {0}", "No se pudo iniciar la actualización: {0}", "Impossible de démarrer la mise à jour : {0}", "Update konnte nicht gestartet werden: {0}", "Não foi possível iniciar a atualização: {0}", "Не удалось запустить обновление: {0}"],
+    ViewReleaseNotes: ["Release notes", "Notas de la versión", "Notes de version", "Versionshinweise", "Notas da versão", "Примечания к выпуску"],
+
     // ── Recycle Bin / misc ─────────────────────────────────────────────────
     RecycleBin: ["Recycle Bin", "Papelera de reciclaje", "Corbeille", "Papierkorb", "Lixeira", "Корзина"]
 }
@@ -629,14 +651,14 @@ mod tests {
     fn localizes_builtin_location_titles() {
         set_language(Language::English);
         let settings_title = |location: Location| location.display_title();
-        assert_eq!(
-            settings_title(Location::Settings),
-            "Settings"
-        );
+        assert_eq!(settings_title(Location::Settings), "Settings");
         assert_eq!(settings_title(Location::RecycleBin), "Recycle Bin");
         set_language(Language::Spanish);
         assert_eq!(settings_title(Location::Settings), "Configuración");
-        assert_eq!(settings_title(Location::RecycleBin), "Papelera de reciclaje");
+        assert_eq!(
+            settings_title(Location::RecycleBin),
+            "Papelera de reciclaje"
+        );
         set_language(Language::English);
     }
 

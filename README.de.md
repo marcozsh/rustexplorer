@@ -86,6 +86,7 @@ Nur sichtbare Zeilen werden gerendert. RustExplorer liest Ordner direkt von der 
 - Externe Werkzeuge laufen verborgen – ohne Konsolenfenster.
 - `.zip`-Dateien als virtuelle Ordner durchsuchen, alles oder nur die Auswahl entpacken und Dateien aus einem Archiv öffnen. Unsichere Pfade werden abgelehnt.
 - **Papierkorb** als Tab in der Seitenleiste: Gelöschte Elemente aller Laufwerke durchsuchen, an ihren ursprünglichen Ort wiederherstellen, endgültig löschen, den Papierkorb mit Bestätigung leeren und in RustExplorer gelöschte Dateien in den Papierkorb verschieben.
+- **Update-Prüfung** — fragt GitHub Releases höchstens einmal alle 24 Stunden ab (zwischen Starts gespeichert) und manuell über **Settings**; in der Seitenleiste erscheint **Update verfügbar**, wenn eine neuere Version existiert. Erkennt Portable- oder installierte Versionen, lädt die passende Datei (`rustexplorer.exe` oder `RustExplorer-Setup.exe`), startet den Installer für installierte Kopien oder ersetzt und startet die portable ausführbare Datei neu.
 
 ### Telefone, USB-Laufwerke und Shell
 Verbundene Laufwerke erscheinen automatisch mit Kapazitätsbalken. MTP-Telefone erscheinen als portable Geräte und können in RustExplorer durchsucht, in der Vorschau betrachtet und bearbeitet werden: Ordner erstellen, umbenennen, löschen, kopieren/ausschneiden/einfügen und Drag & Drop in beide Richtungen zwischen PC und Telefon.

@@ -21,6 +21,9 @@ if (-not $Version) {
     }
 }
 
+# Embed the same version in the executable that the installer reports.
+$env:RUSTEXPLORER_VERSION = $Version
+
 if (-not $IsccPath -and $env:RUSTEXPLORER_ISCC) { $IsccPath = $env:RUSTEXPLORER_ISCC }
 if (-not $SignTool -and $env:RUSTEXPLORER_SIGNTOOL) { $SignTool = $env:RUSTEXPLORER_SIGNTOOL }
 if (-not $CertificatePath -and $env:RUSTEXPLORER_CERT_PATH) { $CertificatePath = $env:RUSTEXPLORER_CERT_PATH }

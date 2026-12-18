@@ -86,6 +86,7 @@ Abre un segundo panel con `Ctrl+D`. Cada lado tiene sus propias pestañas, histo
 - Las herramientas externas se ejecutan ocultas, sin ventanas de consola.
 - Navega archivos `.zip` como carpetas virtuales, extrae todo o solo la selección y abre archivos desde dentro de un ZIP. Las rutas inseguras se rechazan.
 - **Papelera de reciclaje** como pestaña en la barra lateral: explora los elementos eliminados de todas las unidades, restáuralos a su ubicación original, elimínalos permanentemente, vacía la papelera con confirmación y envía a la papelera los archivos eliminados en RustExplorer.
+- **Comprobación de actualizaciones** — consulta GitHub Releases como máximo una vez cada 24 horas (persistido entre inicios) y manualmente desde **Settings**; la barra lateral muestra **Actualización disponible** cuando hay una versión nueva. Detecta si la copia es portátil o instalada, descarga el archivo correspondiente (`rustexplorer.exe` o `RustExplorer-Setup.exe`), ejecuta el instalador en copias instaladas o reemplaza y reinicia el ejecutable portátil.
 
 ### Teléfonos, unidades USB y shell
 Las unidades conectadas aparecen automáticamente con barras de capacidad. Los teléfonos MTP aparecen como dispositivos portátiles y se pueden navegar, buscar, previsualizar y modificar dentro de RustExplorer: crear carpetas, renombrar, eliminar, copiar/cortar/pegar y arrastrar y soltar en ambos sentidos entre PC y teléfono.

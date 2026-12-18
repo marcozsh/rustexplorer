@@ -86,6 +86,7 @@ Abra um segundo painel com `Ctrl+D`. Cada lado tem suas próprias abas, históri
 - Ferramentas externas rodam ocultas, sem janelas de console.
 - Navegue por arquivos `.zip` como pastas virtuais, extraia tudo ou apenas a seleção e abra arquivos de dentro de um ZIP. Caminhos inseguros são rejeitados.
 - **Lixeira** como aba na barra lateral: navegue pelos itens excluídos de todas as unidades, restaure-os ao local original, exclua permanentemente, esvazie a lixeira com confirmação e envie para a lixeira os arquivos excluídos no RustExplorer.
+- **Verificação de atualizações** — consulta o GitHub Releases no máximo uma vez a cada 24 horas (persistido entre execuções) e manualmente em **Settings**; a barra lateral mostra **Atualização disponível** quando há uma versão mais recente. Detecta se a cópia é portátil ou instalada, baixa o arquivo correspondente (`rustexplorer.exe` ou `RustExplorer-Setup.exe`), executa o instalador em cópias instaladas ou substitui e reinicia o executável portátil.
 
 ### Celulares, unidades USB e shell
 Unidades conectadas aparecem automaticamente com barras de capacidade. Celulares MTP aparecem como dispositivos portáteis e podem ser navegados, pesquisados, visualizados e modificados dentro do RustExplorer: criar pastas, renomear, excluir, copiar/recortar/colar e arrastar e soltar nos dois sentidos entre PC e celular.

@@ -29,6 +29,7 @@ mod portable;
 mod recycle_bin;
 mod terminals;
 mod ui;
+mod update;
 mod util;
 mod window_chrome;
 use devices::*;
@@ -37,6 +38,7 @@ use model::*;
 use portable::*;
 use recycle_bin::*;
 use terminals::*;
+use update::*;
 use util::*;
 use window_chrome::*;
 
@@ -109,6 +111,15 @@ pub(crate) struct FinderView {
     recycle_selected: HashSet<String>,
     recycle_error: Option<String>,
     recycle_confirm: Option<RecycleConfirm>,
+
+    // GitHub Releases update checker
+    update_cache: UpdateCache,
+    update_checking: bool,
+    update_downloading: bool,
+    update_progress: Option<u32>,
+    update_error: Option<UpdateError>,
+    update_download_total: u64,
+    update_download_received: Arc<AtomicU64>,
 
     // Search
     last_search_query: String,
@@ -216,6 +227,11 @@ pub(crate) struct FinderView {
     drag_watch_generation: u64,
     folder_drag: Option<FolderDragState>,
     window_drag: Option<WindowDragState>,
+}
+
+/// Portable self-update helper entry point (`--apply-update ...`).
+pub(crate) fn maybe_run_updater() -> bool {
+    maybe_run_updater_from_args()
 }
 
 /// Opens a new RustExplorer window, optionally starting at `start_path`.
@@ -364,6 +380,13 @@ impl FinderView {
             recycle_selected: HashSet::new(),
             recycle_error: None,
             recycle_confirm: None,
+            update_cache: load_update_cache(),
+            update_checking: false,
+            update_downloading: false,
+            update_progress: None,
+            update_error: None,
+            update_download_total: 0,
+            update_download_received: Arc::new(AtomicU64::new(0)),
             last_search_query: String::new(),
             context_menu: ContextMenuState::default(),
             sidebar_menu: SidebarMenuState::default(),
@@ -427,6 +450,22 @@ impl FinderView {
 
         view.update_directory_listing();
         view.sync_fs_change_watcher();
+        cleanup_update_temp();
+        view.check_for_updates_if_due(false, cx);
+        // Re-check periodically: actual network requests only happen when the
+        // persisted 24-hour interval has elapsed (or from the Settings button).
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(60))
+                .await;
+            let updated = this.update(cx, |view, cx| {
+                view.check_for_updates_if_due(false, cx);
+            });
+            if updated.is_err() {
+                break;
+            }
+        })
+        .detach();
 
         // Trim the working set once when the window gets minimized; this does not
         // touch our caches (only releases idle OS working-set pages).

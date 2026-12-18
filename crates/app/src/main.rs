@@ -13,6 +13,9 @@ use gpui::{App, Application};
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    if app::maybe_run_updater() {
+        return;
+    }
     tracing_subscriber::fmt::init();
     // Optional start path (folder or .zip; other files open their parent folder).
     // Used e.g. when registered as the Windows folder handler: rustexplorer.exe "%1".

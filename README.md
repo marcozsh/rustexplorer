@@ -86,6 +86,7 @@ Open a second pane with `Ctrl+D`. Each side has its own tabs, history, breadcrum
 - External tools run hidden — no console windows.
 - Browse `.zip` files as virtual folders, extract all or only the selected entries, and open files from inside an archive. Unsafe paths are rejected.
 - **Recycle Bin** tab in the sidebar: browse deleted items from all drives, restore them to their original location, delete them permanently, empty the bin with confirmation, and send files deleted in RustExplorer to the Recycle Bin.
+- **Update checks** — checks GitHub Releases at most once every 24 hours (persisted between launches) and manually from **Settings**; the sidebar shows **Update available** when a newer release exists. Detects portable vs installed builds, downloads the matching asset (`rustexplorer.exe` or `RustExplorer-Setup.exe`), launches the installer for installed copies, or replaces and relaunches the portable executable.
 
 ### Phones, USB drives, and the shell
 Connected drives appear automatically with capacity bars. MTP phones appear as portable devices and can be browsed, searched, previewed, and modified inside RustExplorer: create folders, rename, delete, copy/cut/paste, and drag and drop in both directions between PC and phone.

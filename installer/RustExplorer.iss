@@ -70,6 +70,9 @@ Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\RustExplorer\co
 Root: HKCU; Subkey: "Software\Classes\Folder\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: folderhandler
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: folderhandler
 
+[UninstallDelete]
+Type: files; Name: "{app}\installed.flag"
+
 [Code]
 const
   BackupKey = 'Software\RustExplorer\InstallerBackup';
@@ -115,6 +118,10 @@ begin
       BackupCommand(DirectoryCommandKey, 'Directory');
       RegWriteDWordValue(HKCU, BackupKey, 'FolderHandlerInstalled', 1);
     end;
+  end;
+  if CurStep = ssPostInstall then
+  begin
+    SaveStringToFile(ExpandConstant('{app}\installed.flag'), 'installed', False);
   end;
 end;
 

@@ -171,6 +171,40 @@ cargo build --release
 >
 > **Carpeta inicial:** sin argumentos se usa el directorio de trabajo (`current_dir`); también se puede pasar una carpeta o un `.zip` como primer argumento (`rustexplorer.exe "C:\carpeta"`).
 
+## Instalador (opcional)
+
+Además del `.exe` portable, el repositorio incluye un instalador clásico hecho con **Inno Setup 6** (`installer/RustExplorer.iss`). El instalador:
+
+- Instala por usuario en `%LOCALAPPDATA%\Programs\RustExplorer` (no requiere administrador).
+- Crea el acceso directo en el menú Inicio y, opcionalmente, en el escritorio.
+- Ofrece la tarea opcional **Open in RustExplorer** en el menú contextual de carpetas y del fondo de una carpeta.
+- Ofrece la tarea opcional **Use RustExplorer as the default folder handler**; antes de cambiar el Registro guarda una copia de los valores `HKCU` existentes y los restaura al desinstalar.
+- Incluye desinstalador limpio. Los datos de usuario de `%LOCALAPPDATA%\RustExplorer` se conservan al desinstalar.
+- Sirve como actualización sencilla: volver a ejecutar el instalador reemplaza la app conservando la configuración. El instalador portable y el instalado pueden convivir si se instalan en carpetas distintas.
+
+### Compilar el instalador
+
+Requisitos: Inno Setup 6 (`ISCC.exe`) instalado y, si se va a firmar, `signtool.exe` del Windows SDK.
+
+```powershell
+# Compila release y genera target\installer\RustExplorer-Setup.exe + SHA256SUMS.txt
+.\installer\build-installer.ps1
+
+# Solo empaquetar un release ya compilado
+.\installer\build-installer.ps1 -SkipBuild -Version 0.1.0
+
+# Empaquetar y firmar (o usar las variables RUSTEXPLORER_CERT_PATH / RUSTEXPLORER_CERT_PASSWORD / RUSTEXPLORER_SIGNTOOL)
+.\installer\build-installer.ps1 -CertificatePath .\cert.pfx -CertificatePassword "***"
+```
+
+El instalador se genera en `target\installer\RustExplorer-Setup.exe` y el archivo con los hashes SHA-256 en `target\installer\SHA256SUMS.txt`. Si no se pasa `-CertificatePath`, el instalador se genera sin firmar (SmartScreen puede mostrar aviso).
+
+### Automatización y releases
+
+El workflow `.github/workflows/build-installer.yml` se puede ejecutar manualmente (`workflow_dispatch`) y también se dispara al publicar una release en GitHub. Compila el portable y el instalador, sube los artefactos y adjunta `RustExplorer-Setup.exe` + `SHA256SUMS.txt` a la release. Para firmar en CI, configurar los secretos `SIGNING_PFX_BASE64` (PFX en base64) y `SIGNING_PFX_PASSWORD`.
+
+La web enlaza el instalador con el asset estable `https://github.com/marcozsh/rustexplorer/releases/latest/download/RustExplorer-Setup.exe`.
+
 ## Atajos de teclado
 
 | Atajo | Acción |

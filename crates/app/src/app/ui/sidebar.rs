@@ -30,7 +30,7 @@ impl FinderView {
                     .py_1()
                     .text_color(theme.text_secondary)
                     .text_xs()
-                    .child("Favorites"),
+                    .child(tr(Key::Favorites)),
             )
             .children(self.favorites.iter().enumerate().map(|(fav_index, fav)| {
                 let fav_path = fav.path.clone();
@@ -160,13 +160,11 @@ impl FinderView {
                         .gap_2()
                         .px_2()
                         .py_1()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.))
-                                .truncate()
-                                .child(format!("{} {}", icon, name)),
-                        )
+                        .child(div().flex_1().min_w(px(0.)).truncate().child(format!(
+                            "{} {}",
+                            icon,
+                            favorite_display_name(&name, &fav.path)
+                        )))
                         .when(pinned, |this| {
                             this.child(
                                 div()
@@ -201,6 +199,33 @@ impl FinderView {
             )
             .child(
                 div()
+                    .id("open-recycle-bin")
+                    .flex_shrink_0()
+                    .mx_1()
+                    .rounded(px(4.))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .py_2()
+                    .text_color(theme.text_primary)
+                    .text_sm()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme.bg_hover))
+                    .child(
+                        div()
+                            .font_family(X_ICON_FONT)
+                            .text_size(px(15.))
+                            .text_color(theme.text_secondary)
+                            .child("\u{E74D}"),
+                    )
+                    .child(tr(Key::RecycleBin))
+                    .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                        this.open_recycle_bin_tab(cx);
+                    })),
+            )
+            .child(
+                div()
                     .id("open-settings")
                     .flex_shrink_0()
                     .mx_1()
@@ -221,7 +246,7 @@ impl FinderView {
                             .text_color(theme.text_secondary)
                             .child("\u{E713}"),
                     )
-                    .child("Settings")
+                    .child(tr(Key::Settings))
                     .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
                         this.open_settings_tab(cx);
                     })),

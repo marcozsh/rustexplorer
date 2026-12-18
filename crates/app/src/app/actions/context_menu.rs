@@ -54,10 +54,10 @@ impl FinderView {
             ContextMenuAction::OpenWith => {
                 if self.active_left_is_shell() {
                     self.status_text =
-                        SharedString::from("Open with is not available on portable devices yet");
+                        SharedString::from(tr(Key::StatusOpenWithUnavailablePortable));
                 } else if self.in_zip().is_some() {
                     self.status_text =
-                        SharedString::from("Open with is not available inside a ZIP archive");
+                        SharedString::from(tr(Key::StatusOpenWithUnavailableZip));
                 } else if let Some(path) = self.context_menu.target_path.clone() {
                     let found = self
                         .cached_results
@@ -76,23 +76,21 @@ impl FinderView {
             ContextMenuAction::OpenTerminal(kind) => match self.terminal_directory() {
                 Some(dir) => match launch_terminal(kind, &dir) {
                     Ok(()) => {
-                        self.status_text = SharedString::from(format!(
-                            "Opened {} in {}",
-                            kind.display_name(),
-                            dir.display()
+                        self.status_text = SharedString::from(tf(
+                            Key::StatusOpenedIn,
+                            &[kind.display_name(), &dir.display().to_string()],
                         ));
                     }
                     Err(error) => {
-                        self.status_text = SharedString::from(format!(
-                            "Could not open {}: {}",
-                            kind.display_name(),
-                            error
+                        self.status_text = SharedString::from(tf(
+                            Key::StatusCouldNotOpenPath,
+                            &[kind.display_name(), &error.to_string()],
                         ));
                     }
                 },
                 None => {
                     self.status_text =
-                        SharedString::from("There is no folder available to open a terminal");
+                        SharedString::from(tr(Key::StatusNoFolderForTerminal));
                 }
             },
             ContextMenuAction::PinToSidebar => {
@@ -116,7 +114,7 @@ impl FinderView {
             ContextMenuAction::Rename => {
                 if self.in_zip().is_some() {
                     self.status_text =
-                        SharedString::from("Rename is not available inside a ZIP archive");
+                        SharedString::from(tr(Key::StatusRenameUnavailableZip));
                     cx.notify();
                     return;
                 }
@@ -139,7 +137,7 @@ impl FinderView {
             ContextMenuAction::NewFolder => {
                 if self.in_zip().is_some() {
                     self.status_text =
-                        SharedString::from("New folder is not available inside a ZIP archive");
+                        SharedString::from(tr(Key::StatusNewFolderUnavailableZip));
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: true,
@@ -151,10 +149,10 @@ impl FinderView {
             ContextMenuAction::NewFile => {
                 if self.active_left_is_shell() {
                     self.status_text =
-                        SharedString::from("New files are not supported on portable devices");
+                        SharedString::from(tr(Key::StatusNewFilesPortable));
                 } else if self.in_zip().is_some() {
                     self.status_text =
-                        SharedString::from("New file is not available inside a ZIP archive");
+                        SharedString::from(tr(Key::StatusNewFileUnavailableZip));
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: false,
@@ -166,7 +164,7 @@ impl FinderView {
             ContextMenuAction::CopyPath => {
                 if let Some(path) = self.context_menu.target_path.clone() {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.clone()));
-                    self.status_text = SharedString::from(format!("Copied path: {}", path));
+                    self.status_text = SharedString::from(tf(Key::StatusCopiedPath, &[&path]));
                 }
             }
             ContextMenuAction::Properties => {
@@ -176,7 +174,7 @@ impl FinderView {
                             self.open_shell_properties(entry.pidl, entry.name, cx);
                         } else {
                             self.status_text =
-                                SharedString::from("Portable item is no longer available");
+                                SharedString::from(tr(Key::StatusPortableItemUnavailable));
                             cx.notify();
                         }
                     } else if let Some(crumb) = self.shell_crumbs().and_then(|c| c.last().cloned())
@@ -184,7 +182,7 @@ impl FinderView {
                         self.open_shell_properties(crumb.pidl, crumb.title, cx);
                     } else {
                         self.status_text =
-                            SharedString::from("No portable folder available for properties");
+                            SharedString::from(tr(Key::StatusNoPortableFolder));
                         cx.notify();
                     }
                     return;
@@ -208,9 +206,9 @@ impl FinderView {
                         // propiedades del shell: mostrar el resumen en la barra de estado.
                         if let Some(entry) = self.cached_results.iter().find(|e| e.path == path) {
                             let kind = if entry.is_dir() {
-                                "Folder"
+                                tr(Key::Folder)
                             } else if entry.extension.is_empty() {
-                                "File"
+                                tr(Key::File)
                             } else {
                                 entry.extension.as_str()
                             };
@@ -224,7 +222,7 @@ impl FinderView {
                         }
                     } else if let Err(error) = open_properties_dialog(std::path::Path::new(&path)) {
                         self.status_text =
-                            SharedString::from(format!("Could not open properties: {}", error));
+                            SharedString::from(tf(Key::StatusCouldNotOpenProperties, &[&error.to_string()]));
                     }
                 }
             }
@@ -238,10 +236,10 @@ impl FinderView {
             ContextMenuAction::BulkRename => {
                 if self.active_left_is_shell() {
                     self.status_text =
-                        SharedString::from("Bulk rename is not available on portable devices");
+                        SharedString::from(tr(Key::StatusBulkRenameUnavailablePortable));
                 } else if self.in_zip().is_some() {
                     self.status_text =
-                        SharedString::from("Bulk rename is not available inside a ZIP archive");
+                        SharedString::from(tr(Key::StatusBulkRenameUnavailableZip));
                 } else if !self.current_selected().is_empty() {
                     self.bulk_rename = BulkRenameState {
                         active: true,
@@ -254,10 +252,10 @@ impl FinderView {
             ContextMenuAction::SearchContent => {
                 if self.active_left_is_shell() {
                     self.status_text =
-                        SharedString::from("Content search is not available on portable devices");
+                        SharedString::from(tr(Key::StatusContentSearchUnavailablePortable));
                 } else if self.in_zip().is_some() {
                     self.status_text =
-                        SharedString::from("Content search is not available inside a ZIP archive");
+                        SharedString::from(tr(Key::StatusContentSearchZip));
                 } else {
                     self.content_search = ContentSearchState {
                         active: true,
@@ -328,9 +326,9 @@ impl FinderView {
                     if path.is_dir() || (path.is_file() && archive::is_zip_path(&path)) {
                         self.open_in_new_tab(path, cx);
                     } else {
-                        self.status_text = SharedString::from(format!(
-                            "Path not available: {}",
-                            favorite.path.display()
+                        self.status_text = SharedString::from(tf(
+                            Key::StatusPathNotAvailable,
+                            &[&favorite.path.display().to_string()],
                         ));
                     }
                 }
@@ -343,22 +341,22 @@ impl FinderView {
                     if path.is_dir() || (path.is_file() && archive::is_zip_path(&path)) {
                         match open_explorer_window(cx, Some(path)) {
                             Ok(()) => {
-                                self.status_text = SharedString::from(format!(
-                                    "Opened {} in a new window",
-                                    favorite.name
+                                self.status_text = SharedString::from(tf(
+                                    Key::StatusOpenedInNewWindow,
+                                    &[&favorite.name],
                                 ));
                             }
                             Err(error) => {
-                                self.status_text = SharedString::from(format!(
-                                    "Could not open a new window: {}",
-                                    error
+                                self.status_text = SharedString::from(tf(
+                                    Key::StatusCouldNotOpenNewWindow,
+                                    &[&error.to_string()],
                                 ));
                             }
                         }
                     } else {
-                        self.status_text = SharedString::from(format!(
-                            "Path not available: {}",
-                            favorite.path.display()
+                        self.status_text = SharedString::from(tf(
+                            Key::StatusPathNotAvailable,
+                            &[&favorite.path.display().to_string()],
                         ));
                     }
                 }
@@ -368,14 +366,14 @@ impl FinderView {
                     .clone()
                     .unwrap_or_else(|| favorite.path.to_string_lossy().to_string());
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.clone()));
-                self.status_text = SharedString::from(format!("Copied path: {}", path));
+                self.status_text = SharedString::from(tf(Key::StatusCopiedPath, &[&path]));
             }
             SidebarMenuAction::Unpin => {
                 if favorite.pinned {
                     self.favorites.remove(index);
                     self.save_favorites();
                     self.status_text =
-                        SharedString::from(format!("Removed {} from sidebar", favorite.name));
+                        SharedString::from(tf(Key::StatusRemovedFromSidebar, &[&favorite.name]));
                 }
             }
             SidebarMenuAction::Properties => {
@@ -384,12 +382,12 @@ impl FinderView {
                         Ok(pidl) => self.open_shell_properties(pidl, favorite.name.clone(), cx),
                         Err(error) => {
                             self.status_text =
-                                SharedString::from(format!("Could not open properties: {}", error));
+                                SharedString::from(tf(Key::StatusCouldNotOpenProperties, &[&error.to_string()]));
                         }
                     }
                 } else if let Err(error) = open_properties_dialog(&favorite.path) {
                     self.status_text =
-                        SharedString::from(format!("Could not open properties: {}", error));
+                        SharedString::from(tf(Key::StatusCouldNotOpenProperties, &[&error.to_string()]));
                 }
             }
         }

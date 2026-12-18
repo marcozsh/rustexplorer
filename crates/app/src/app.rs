@@ -23,15 +23,19 @@ use crate::{archive, icons, pdf};
 
 mod actions;
 mod devices;
+mod i18n;
 mod model;
 mod portable;
+mod recycle_bin;
 mod terminals;
 mod ui;
 mod util;
 mod window_chrome;
 use devices::*;
+use i18n::*;
 use model::*;
 use portable::*;
+use recycle_bin::*;
 use terminals::*;
 use util::*;
 use window_chrome::*;
@@ -87,6 +91,10 @@ pub(crate) struct FinderView {
     // Appearance & settings
     theme_preference: ThemePreference,
     resolved_theme: ResolvedTheme,
+    /// Persisted language choice (`System` follows the Windows display language).
+    language_preference: LanguagePreference,
+    /// Resolved UI language currently in use.
+    language: Language,
     /// Configured startup folder (`None` = current working directory).
     start_folder_setting: Option<PathBuf>,
     /// Inline editing state for the start-folder field on the Settings page.
@@ -95,6 +103,12 @@ pub(crate) struct FinderView {
     settings_error: Option<String>,
     /// Last non-settings location, used when opening a new tab from Settings.
     last_browsing_location: Location,
+
+    // Recycle Bin tab
+    recycle_items: Vec<RecycleBinEntry>,
+    recycle_selected: HashSet<String>,
+    recycle_error: Option<String>,
+    recycle_confirm: Option<RecycleConfirm>,
 
     // Search
     last_search_query: String,
@@ -302,6 +316,9 @@ impl FinderView {
         let initial_view_mode = settings.view_mode.unwrap_or(ViewMode::Details);
         let theme_preference = settings.theme;
         let resolved_theme = resolve_theme(theme_preference);
+        let language_preference = settings.language;
+        let language = language_preference.resolve();
+        set_language(language);
         let configured_start = settings.start_folder.as_ref().and_then(|path| {
             let resolved = if path.is_absolute() {
                 path.clone()
@@ -322,7 +339,7 @@ impl FinderView {
             search_focused: false,
             current_listing: Vec::new(),
             cached_results: Vec::new(),
-            status_text: SharedString::from("Listo"),
+            status_text: SharedString::from(tr(Key::Ready)),
             focus_handle: cx.focus_handle(),
             tabs: vec![Tab::new_location(initial_location.clone())],
             active_tab: 0,
@@ -337,10 +354,16 @@ impl FinderView {
             last_grid_columns: 1,
             theme_preference,
             resolved_theme,
+            language_preference,
+            language,
             start_folder_setting: settings.start_folder.clone(),
             settings_start_edit: None,
             settings_error: None,
             last_browsing_location: initial_location,
+            recycle_items: Vec::new(),
+            recycle_selected: HashSet::new(),
+            recycle_error: None,
+            recycle_confirm: None,
             last_search_query: String::new(),
             context_menu: ContextMenuState::default(),
             sidebar_menu: SidebarMenuState::default(),
@@ -511,6 +534,7 @@ impl FinderView {
                 .await;
             let updated = this.update(cx, |view, cx| {
                 view.refresh_system_theme_if_needed(cx);
+                view.refresh_system_language_if_needed(cx);
             });
             if updated.is_err() {
                 break;
@@ -533,6 +557,20 @@ impl FinderView {
         }
     }
 
+    pub(crate) fn refresh_system_language_if_needed(&mut self, cx: &mut Context<Self>) {
+        if self.language_preference != LanguagePreference::System {
+            return;
+        }
+        let resolved = detect_system_language();
+        if resolved != self.language {
+            self.language = resolved;
+            set_language(resolved);
+            self.refresh_tab_titles();
+            self.status_text = SharedString::from(tr(Key::Ready));
+            cx.notify();
+        }
+    }
+
     fn active_fs_watch_dirs(&self) -> Vec<PathBuf> {
         let mut dirs = Vec::new();
         match &self.active_tab().location {
@@ -544,7 +582,10 @@ impl FinderView {
                     }
                 }
             }
-            Location::Fs(_) | Location::Shell { .. } | Location::Settings => {}
+            Location::Fs(_)
+            | Location::Shell { .. }
+            | Location::Settings
+            | Location::RecycleBin => {}
         }
         if self.dual_pane && self.right_path.is_dir() {
             dirs.push(self.right_path.clone());
@@ -603,7 +644,10 @@ impl FinderView {
     fn in_zip(&self) -> Option<(PathBuf, String)> {
         match &self.active_tab().location {
             Location::Zip { archive, inner_dir } => Some((archive.clone(), inner_dir.clone())),
-            Location::Fs(_) | Location::Shell { .. } | Location::Settings => None,
+            Location::Fs(_)
+            | Location::Shell { .. }
+            | Location::Settings
+            | Location::RecycleBin => None,
         }
     }
     pub(crate) fn in_shell(&self) -> bool {
@@ -636,7 +680,7 @@ impl FinderView {
                 .parent()
                 .map(|parent| parent.to_path_buf())
                 .unwrap_or_else(|| archive.clone()),
-            Location::Shell { .. } | Location::Settings => PathBuf::new(),
+            Location::Shell { .. } | Location::Settings | Location::RecycleBin => PathBuf::new(),
         }
     }
     fn current_selected(&self) -> &HashSet<String> {

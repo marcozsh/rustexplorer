@@ -57,6 +57,9 @@ pub(crate) struct AppSettings {
     pub(crate) view_mode: Option<ViewMode>,
     #[serde(default)]
     pub(crate) theme: ThemePreference,
+    /// UI language preference (`System` follows the Windows display language).
+    #[serde(default)]
+    pub(crate) language: LanguagePreference,
     /// Folder opened on startup when no CLI path argument is provided.
     #[serde(default)]
     pub(crate) start_folder: Option<PathBuf>,
@@ -115,8 +118,8 @@ pub(crate) enum DragEffect {
 impl DragEffect {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            DragEffect::Copy => "Copy",
-            DragEffect::Move => "Move",
+            DragEffect::Copy => tr(Key::DragBadgeCopy),
+            DragEffect::Move => tr(Key::DragBadgeMove),
         }
     }
 }
@@ -197,6 +200,8 @@ pub(crate) enum Location {
     },
     /// Built-in Settings page opened as a tab.
     Settings,
+    /// Built-in Windows Recycle Bin page opened as a tab.
+    RecycleBin,
 }
 
 impl Location {
@@ -204,7 +209,10 @@ impl Location {
         match self {
             Location::Fs(path) => path
                 .file_name()
-                .map(|name| name.to_string_lossy().to_string())
+                .map(|name| {
+                    let name = name.to_string_lossy();
+                    super::favorite_display_name(&name, path)
+                })
                 .unwrap_or_else(|| path.to_string_lossy().to_string()),
             Location::Zip { archive, inner_dir } => {
                 if inner_dir.is_empty() {
@@ -223,8 +231,9 @@ impl Location {
             Location::Shell { crumbs } => crumbs
                 .last()
                 .map(|crumb| crumb.title.clone())
-                .unwrap_or_else(|| "Portable device".to_string()),
-            Location::Settings => "Settings".to_string(),
+                .unwrap_or_else(|| tr(Key::PortableDevice).to_string()),
+            Location::Settings => tr(Key::Settings).to_string(),
+            Location::RecycleBin => tr(Key::RecycleBin).to_string(),
         }
     }
 }
@@ -265,7 +274,7 @@ pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<String> {
                 parts.push(crumb.title.clone());
             }
         }
-        Location::Settings => {}
+        Location::Settings | Location::RecycleBin => {}
     }
     parts
 }
@@ -371,7 +380,7 @@ impl Tab {
                     false
                 }
             }
-            Location::Settings => false,
+            Location::Settings | Location::RecycleBin => false,
         }
     }
 

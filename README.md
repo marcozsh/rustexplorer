@@ -48,6 +48,8 @@ RustExplorer is a fast, native alternative to Windows Explorer for people who wa
 - **Portable or installed** — run the single executable with no installation, or use the optional per-user installer with shortcuts, Explorer integration, and a clean uninstaller.
 - **Open source (MIT)** — written in Rust, easy to inspect, audit, and extend.
 
+- **Six UI languages** — English, Spanish, French, German, Brazilian Portuguese, and Russian. Follows the Windows display language by default and can be changed in **Settings**.
+
 ## Screenshots
 
 <p align="center">
@@ -83,6 +85,7 @@ Open a second pane with `Ctrl+D`. Each side has its own tabs, history, breadcrum
 - Modal progress popup: real percentage for ZIP and 7Z, indeterminate animation for RAR/TAR/TAR.GZ.
 - External tools run hidden — no console windows.
 - Browse `.zip` files as virtual folders, extract all or only the selected entries, and open files from inside an archive. Unsafe paths are rejected.
+- **Recycle Bin** tab in the sidebar: browse deleted items from all drives, restore them to their original location, delete them permanently, empty the bin with confirmation, and send files deleted in RustExplorer to the Recycle Bin.
 
 ### Phones, USB drives, and the shell
 Connected drives appear automatically with capacity bars. MTP phones appear as portable devices and can be browsed, searched, previewed, and modified inside RustExplorer: create folders, rename, delete, copy/cut/paste, and drag and drop in both directions between PC and phone.

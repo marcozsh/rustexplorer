@@ -18,7 +18,7 @@ impl FinderView {
     pub(crate) fn copy_selection(&mut self, cut: bool, cx: &mut Context<Self>) {
         let active_right = self.dual_pane && self.active_pane == ActivePane::Right;
         if !active_right && self.in_zip().is_some() {
-            self.status_text = SharedString::from("Copy/Cut not available inside a ZIP archive");
+            self.status_text = SharedString::from(tr(Key::StatusCopyCutUnavailableZip));
             cx.notify();
             return;
         }
@@ -34,7 +34,7 @@ impl FinderView {
                 }
             }
             if items.is_empty() {
-                self.status_text = SharedString::from("Select an item first");
+                self.status_text = SharedString::from(tr(Key::StatusSelectItemFirst));
                 cx.notify();
                 return;
             }
@@ -51,16 +51,16 @@ impl FinderView {
                 OperationMode::CopyShell(items)
             };
             self.status_text = SharedString::from(if cut {
-                format!("Cut {} items", count)
+                tf(Key::StatusCutItems, &[&count.to_string()])
             } else {
-                format!("Copied {} items", count)
+                tf(Key::StatusCopiedItems, &[&count.to_string()])
             });
             cx.notify();
             return;
         }
         let paths = self.get_selected_paths();
         if paths.is_empty() {
-            self.status_text = SharedString::from("Select an item first");
+            self.status_text = SharedString::from(tr(Key::StatusSelectItemFirst));
             cx.notify();
             return;
         }
@@ -77,9 +77,9 @@ impl FinderView {
             OperationMode::Copy(paths)
         };
         self.status_text = SharedString::from(if cut {
-            format!("Cut {} items", count)
+            tf(Key::StatusCutItems, &[&count.to_string()])
         } else {
-            format!("Copied {} items", count)
+            tf(Key::StatusCopiedItems, &[&count.to_string()])
         });
         cx.notify();
     }
@@ -87,7 +87,7 @@ impl FinderView {
     pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
         let target_right = self.dual_pane && self.active_pane == ActivePane::Right;
         if !target_right && self.in_zip().is_some() {
-            self.status_text = SharedString::from("Cannot paste inside a ZIP archive");
+            self.status_text = SharedString::from(tr(Key::StatusCannotPasteZip));
             cx.notify();
             return;
         }
@@ -105,7 +105,7 @@ impl FinderView {
             OperationMode::CutShell(items) => (items, Vec::new(), true, true),
             OperationMode::None => {
                 if target_shell {
-                    self.status_text = SharedString::from("Clipboard is empty");
+                    self.status_text = SharedString::from(tr(Key::StatusClipboardEmpty));
                     cx.notify();
                     return;
                 }
@@ -125,7 +125,7 @@ impl FinderView {
             }
         };
         if shell_sources.is_empty() && local_paths.is_empty() {
-            self.status_text = SharedString::from("Clipboard is empty");
+            self.status_text = SharedString::from(tr(Key::StatusClipboardEmpty));
             cx.notify();
             return;
         }
@@ -135,7 +135,7 @@ impl FinderView {
                 .shell_crumbs()
                 .and_then(|crumbs| crumbs.last().cloned())
             else {
-                self.status_text = SharedString::from("No portable folder available to paste into");
+                self.status_text = SharedString::from(tr(Key::StatusNoPortablePaste));
                 cx.notify();
                 return;
             };
@@ -158,28 +158,28 @@ impl FinderView {
             }
             if sources.is_empty() {
                 self.status_text = if skipped_same_folder > 0 {
-                    SharedString::from("Items are already in this folder")
+                    SharedString::from(tr(Key::StatusAlreadyInFolder))
                 } else {
-                    SharedString::from("Clipboard is empty")
+                    SharedString::from(tr(Key::StatusClipboardEmpty))
                 };
                 cx.notify();
                 return;
             }
             let count = sources.len();
             self.status_text = SharedString::from(if is_cut {
-                format!("Moving {} items...", count)
+                tf(Key::StatusMovingItems, &[&count.to_string()])
             } else {
-                format!("Copying {} items...", count)
+                tf(Key::StatusCopyingItems, &[&count.to_string()])
             });
             let destination = portable::IoLocation::Shell(crumb.pidl);
             let task = cx
                 .background_executor()
                 .spawn(async move { portable::transfer_items(&sources, &destination, is_cut) });
-            let success = format!(
-                "{} {} items",
-                if is_cut { "Moved" } else { "Copied" },
-                count
-            );
+            let success = if is_cut {
+                tf(Key::StatusMovedItems, &[&count.to_string()])
+            } else {
+                tf(Key::StatusCopiedItems, &[&count.to_string()])
+            };
             let clear_pane = if is_cut && source_shell {
                 Some(ActivePane::Left)
             } else {
@@ -197,19 +197,19 @@ impl FinderView {
                 .collect();
             let count = sources.len();
             self.status_text = SharedString::from(if is_cut {
-                format!("Moving {} items...", count)
+                tf(Key::StatusMovingItems, &[&count.to_string()])
             } else {
-                format!("Copying {} items...", count)
+                tf(Key::StatusCopyingItems, &[&count.to_string()])
             });
             let destination = portable::IoLocation::Local(dest);
             let task = cx
                 .background_executor()
                 .spawn(async move { portable::transfer_items(&sources, &destination, is_cut) });
-            let success = format!(
-                "{} {} items",
-                if is_cut { "Moved" } else { "Copied" },
-                count
-            );
+            let success = if is_cut {
+                tf(Key::StatusMovedItems, &[&count.to_string()])
+            } else {
+                tf(Key::StatusCopiedItems, &[&count.to_string()])
+            };
             let clear_pane = if is_cut { Some(ActivePane::Left) } else { None };
             self.finish_shell_task(task, success, clear_pane, cx);
             cx.notify();
@@ -219,9 +219,9 @@ impl FinderView {
         let paths = local_paths;
         let count = paths.len();
         self.status_text = SharedString::from(if is_cut {
-            format!("Moving {} items...", count)
+            tf(Key::StatusMovingItems, &[&count.to_string()])
         } else {
-            format!("Copying {} items...", count)
+            tf(Key::StatusCopyingItems, &[&count.to_string()])
         });
 
         let dest_clone = dest.clone();
@@ -237,11 +237,14 @@ impl FinderView {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
                 if result.success {
-                    view.status_text = SharedString::from(format!(
-                        "{} {} items",
-                        if is_cut { "Moved" } else { "Copied" },
-                        result.files_affected
-                    ));
+                    view.status_text = SharedString::from(if is_cut {
+                        tf(Key::StatusMovedItems, &[&result.files_affected.to_string()])
+                    } else {
+                        tf(
+                            Key::StatusCopiedItems,
+                            &[&result.files_affected.to_string()],
+                        )
+                    });
                     if is_cut {
                         if target_right {
                             view.right_selected.clear();
@@ -250,9 +253,9 @@ impl FinderView {
                         }
                     }
                 } else {
-                    view.status_text = SharedString::from(format!(
-                        "Operation failed: {}",
-                        result.errors.join(", ")
+                    view.status_text = SharedString::from(tf(
+                        Key::StatusOperationFailed,
+                        &[&result.errors.join(", ")],
                     ));
                 }
                 if target_right {
@@ -283,7 +286,7 @@ impl FinderView {
     pub(crate) fn delete_active_selection(&mut self, cx: &mut Context<Self>) {
         let active_right = self.dual_pane && self.active_pane == ActivePane::Right;
         if !active_right && self.in_zip().is_some() {
-            self.status_text = SharedString::from("Delete is not available inside a ZIP archive");
+            self.status_text = SharedString::from(tr(Key::StatusDeleteUnavailableZip));
             cx.notify();
             return;
         }
@@ -299,13 +302,14 @@ impl FinderView {
                 return;
             }
             let count = pidls.len();
-            self.status_text = SharedString::from(format!("Deleting {} item(s)...", count));
+            self.status_text =
+                SharedString::from(tf(Key::StatusDeletingItems, &[&count.to_string()]));
             let task = cx
                 .background_executor()
                 .spawn(async move { portable::delete_shell_items(&pidls) });
             self.finish_shell_task(
                 task,
-                format!("Deleted {} item(s)", count),
+                tf(Key::StatusDeletedItems, &[&count.to_string()]),
                 Some(ActivePane::Left),
                 cx,
             );
@@ -316,14 +320,30 @@ impl FinderView {
         if paths.is_empty() {
             return;
         }
-        let result = ops::delete_items(&paths);
-        self.status_text = if result.success {
-            SharedString::from(format!("Deleted {} items", result.files_affected))
-        } else {
-            SharedString::from(format!("Delete failed: {}", result.errors.join(", ")))
-        };
+        match self.recycle_local_paths(&paths) {
+            Ok(affected) => {
+                self.status_text =
+                    SharedString::from(tf(Key::StatusMovedToRecycleBin, &[&affected.to_string()]));
+            }
+            Err(error) => {
+                // Fall back to a permanent delete if the shell operation fails.
+                let result = ops::delete_items(&paths);
+                self.status_text = if result.success {
+                    SharedString::from(tf(
+                        Key::StatusDeletedItems,
+                        &[&result.files_affected.to_string()],
+                    ))
+                } else {
+                    let message = format!("{} ({})", result.errors.join(", "), error);
+                    SharedString::from(tf(Key::StatusDeleteFailed, &[&message]))
+                };
+            }
+        }
         self.clear_active_selection();
         self.refresh_active_listing();
+        if self.is_recycle_bin_tab() {
+            self.reload_recycle_items();
+        }
         cx.notify();
     }
 
@@ -352,8 +372,10 @@ impl FinderView {
                         }
                     }
                     Err(error) => {
-                        view.status_text =
-                            SharedString::from(format!("Portable device error: {}", error));
+                        view.status_text = SharedString::from(tf(
+                            Key::StatusPortableDeviceError,
+                            &[&error.to_string()],
+                        ));
                     }
                 }
                 view.refresh_listings_keeping_scroll();
@@ -372,7 +394,7 @@ impl FinderView {
 
     pub(crate) fn open_file(&mut self, path: &str, cx: &mut Context<Self>) {
         let path_owned = path.to_string();
-        self.status_text = SharedString::from(format!("Opening {}", path_owned));
+        self.status_text = SharedString::from(tf(Key::StatusOpeningPath, &[&path_owned]));
 
         // ShellExecuteExW can pump Windows messages synchronously. Calling it on the
         // UI thread re-enters GPUI while the app RefCell is already borrowed, so run
@@ -387,11 +409,14 @@ impl FinderView {
             let _ = this.update(cx, |view, cx| {
                 match result {
                     Ok(()) => {
-                        view.status_text = SharedString::from(format!("Opened {}", path_owned));
+                        view.status_text =
+                            SharedString::from(tf(Key::StatusOpenedPath, &[&path_owned]));
                     }
                     Err(error) => {
-                        view.status_text =
-                            SharedString::from(format!("Failed to open file: {}", error));
+                        view.status_text = SharedString::from(tf(
+                            Key::StatusFailedOpenFile,
+                            &[&error.to_string()],
+                        ));
                         tracing::error!("Failed to open {}: {}", path_owned, error);
                     }
                 }
@@ -407,12 +432,11 @@ impl FinderView {
     /// first, then launch it with the default application.
     pub(crate) fn open_shell_file(&mut self, target: &str, cx: &mut Context<Self>) {
         let Some(entry) = self.shell_items.get(target).cloned() else {
-            self.status_text = SharedString::from("Portable item is no longer available");
+            self.status_text = SharedString::from(tr(Key::StatusPortableItemUnavailable));
             cx.notify();
             return;
         };
-        self.status_text =
-            SharedString::from(format!("Copying {} from portable device...", entry.name));
+        self.status_text = SharedString::from(tf(Key::StatusCopyingFromDevice, &[&entry.name]));
         let task = cx
             .background_executor()
             .spawn(async move { portable::extract_to_cache(&entry) });
@@ -423,8 +447,10 @@ impl FinderView {
                     view.open_file(&local_path.to_string_lossy(), cx);
                 }
                 Err(error) => {
-                    view.status_text =
-                        SharedString::from(format!("Could not open file from device: {}", error));
+                    view.status_text = SharedString::from(tf(
+                        Key::StatusCouldNotOpenFromDevice,
+                        &[&error.to_string()],
+                    ));
                     cx.notify();
                 }
             });
@@ -444,7 +470,7 @@ impl FinderView {
             return;
         }
         let Some(entry) = self.shell_items.get(target).cloned() else {
-            self.status_text = SharedString::from("Portable folder is no longer available");
+            self.status_text = SharedString::from(tr(Key::StatusPortableFolderUnavailable));
             cx.notify();
             return;
         };
@@ -483,7 +509,7 @@ impl FinderView {
         label: String,
         cx: &mut Context<Self>,
     ) {
-        self.status_text = SharedString::from(format!("Opening properties for {}...", label));
+        self.status_text = SharedString::from(tf(Key::StatusOpeningProperties, &[&label]));
         let task = cx
             .background_executor()
             .spawn(async move { portable::open_pidl_with_verb(&pidl, "properties") });
@@ -491,10 +517,11 @@ impl FinderView {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
                 view.status_text = match result {
-                    Ok(()) => SharedString::from(format!("Properties opened for {}", label)),
-                    Err(error) => {
-                        SharedString::from(format!("Could not open properties: {}", error))
-                    }
+                    Ok(()) => SharedString::from(tf(Key::StatusPropertiesOpened, &[&label])),
+                    Err(error) => SharedString::from(tf(
+                        Key::StatusCouldNotOpenProperties,
+                        &[&error.to_string()],
+                    )),
                 };
                 cx.notify();
             });
@@ -505,7 +532,7 @@ impl FinderView {
 
     pub(crate) fn open_with(&mut self, path: &str, cx: &mut Context<Self>) {
         let path_owned = path.to_string();
-        self.status_text = SharedString::from(format!("Choose an app for {}", path_owned));
+        self.status_text = SharedString::from(tf(Key::StatusChooseAppFor, &[&path_owned]));
         let path_for_task = path_owned.clone();
 
         let task = cx
@@ -517,11 +544,13 @@ impl FinderView {
             let _ = this.update(cx, |view, cx| {
                 match result {
                     Ok(()) => {
-                        view.status_text = SharedString::from("Open with dialog launched");
+                        view.status_text = SharedString::from(tr(Key::StatusOpenWithLaunched));
                     }
                     Err(error) => {
-                        view.status_text =
-                            SharedString::from(format!("Open with failed: {}", error));
+                        view.status_text = SharedString::from(tf(
+                            Key::StatusOpenWithFailed,
+                            &[&error.to_string()],
+                        ));
                         tracing::error!("Open with failed for {}: {}", path_owned, error);
                     }
                 }
@@ -588,48 +617,51 @@ impl FinderView {
         cx: &mut Context<Self>,
     ) {
         if self.compress_dialog.is_some() {
-            self.status_text = SharedString::from("A compression is already in progress");
+            self.status_text = SharedString::from(tr(Key::StatusCompressionInProgress));
             cx.notify();
             return;
         }
         if self.active_left_is_shell() {
-            self.status_text = SharedString::from("Compress is not available on portable devices");
+            self.status_text = SharedString::from(tr(Key::StatusCompressUnavailablePortable));
             cx.notify();
             return;
         }
         if self.in_zip().is_some() {
-            self.status_text = SharedString::from("Compress is not available inside a ZIP archive");
+            self.status_text = SharedString::from(tr(Key::StatusCompressUnavailableZip));
             cx.notify();
             return;
         }
         if self.dual_pane && self.active_pane == ActivePane::Right {
-            self.status_text = SharedString::from("Select items in the left pane to compress");
+            self.status_text = SharedString::from(tr(Key::StatusSelectItemsLeft));
             cx.notify();
             return;
         }
         let sources: Vec<PathBuf> = self.current_selected().iter().map(PathBuf::from).collect();
         let sources: Vec<PathBuf> = sources.into_iter().filter(|path| path.exists()).collect();
         if sources.is_empty() {
-            self.status_text = SharedString::from("Select one or more items to compress");
+            self.status_text = SharedString::from(tr(Key::StatusSelectItemsCompress));
             cx.notify();
             return;
         }
         let destination = self.current_path();
         if !destination.is_dir() {
-            self.status_text = SharedString::from("Current folder is not available");
+            self.status_text = SharedString::from(tr(Key::StatusCurrentFolderUnavailable));
             cx.notify();
             return;
         }
         let count = sources.len();
         let format_label = format.label();
-        self.status_text = SharedString::from(format!(
-            "Compressing {} item(s) as {}...",
-            count, format_label
+        self.status_text = SharedString::from(tf(
+            Key::StatusCompressingItemsAs,
+            &[&count.to_string(), format_label],
         ));
         let progress = Arc::new(archive::CompressProgress::new());
         self.compress_dialog = Some(CompressDialogState {
-            title: format!("Compressing {} item(s) as {}", count, format_label),
-            detail: "Please wait...".to_string(),
+            title: tf(
+                Key::StatusCompressingItemsAs,
+                &[&count.to_string(), format_label],
+            ),
+            detail: tr(Key::CompressWait).to_string(),
             progress: Arc::clone(&progress),
             started: std::time::Instant::now(),
         });
@@ -671,7 +703,8 @@ impl FinderView {
                             .file_name()
                             .map(|name| name.to_string_lossy().to_string())
                             .unwrap_or_else(|| path.to_string_lossy().to_string());
-                        view.status_text = SharedString::from(format!("Compressed to {}", name));
+                        view.status_text =
+                            SharedString::from(tf(Key::StatusCompressedTo, &[&name]));
                         view.update_directory_listing();
                         if view.dual_pane {
                             view.update_right_listing();
@@ -679,8 +712,10 @@ impl FinderView {
                         view.reveal_created_entry(&path, cx);
                     }
                     Err(error) => {
-                        view.status_text =
-                            SharedString::from(format!("Compress failed: {}", error));
+                        view.status_text = SharedString::from(tf(
+                            Key::StatusCompressFailed,
+                            &[&error.to_string()],
+                        ));
                     }
                 }
                 cx.notify();
@@ -699,7 +734,7 @@ impl FinderView {
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_else(|| archive_path.to_string_lossy().to_string());
-        self.status_text = SharedString::from(format!("Extracting {}...", label));
+        self.status_text = SharedString::from(tf(Key::StatusExtracting, &[&label]));
         let task = cx
             .background_executor()
             .spawn(async move { archive::extract_with_external_program(&archive_path) });
@@ -708,19 +743,21 @@ impl FinderView {
             let _ = this.update(cx, |view, cx| {
                 match result {
                     Ok(Some(destination)) => {
-                        view.status_text =
-                            SharedString::from(format!("Extracted to {}", destination.display()));
+                        view.status_text = SharedString::from(tf(
+                            Key::StatusExtractedTo,
+                            &[&destination.display().to_string()],
+                        ));
                         view.reveal_extracted_folder(&destination, cx);
                         if view.dual_pane {
                             view.update_right_listing();
                         }
                     }
                     Ok(None) => {
-                        view.status_text =
-                            SharedString::from("Archive opened with its associated application");
+                        view.status_text = SharedString::from(tr(Key::StatusArchiveOpened));
                     }
                     Err(error) => {
-                        view.status_text = SharedString::from(format!("Extract failed: {}", error));
+                        view.status_text =
+                            SharedString::from(tf(Key::StatusExtractFailed, &[&error.to_string()]));
                         tracing::error!("External extract failed: {}", error);
                     }
                 }
@@ -733,8 +770,7 @@ impl FinderView {
 
     pub(crate) fn extract_target(&mut self, cx: &mut Context<Self>) {
         if self.active_left_is_shell() {
-            self.status_text =
-                SharedString::from("Extract is not available on portable devices yet");
+            self.status_text = SharedString::from(tr(Key::StatusExtractUnavailablePortable));
             cx.notify();
             return;
         }
@@ -791,13 +827,12 @@ impl FinderView {
             };
 
         let Some((archive, scope, destination, label)) = job else {
-            self.status_text =
-                SharedString::from("Select a .zip archive or a file inside a ZIP to extract");
+            self.status_text = SharedString::from(tr(Key::StatusSelectZipToExtract));
             cx.notify();
             return;
         };
 
-        self.status_text = SharedString::from(format!("Extracting {}...", label));
+        self.status_text = SharedString::from(tf(Key::StatusExtracting, &[&label]));
         let dest_for_task = destination.clone();
         let scope_for_task = scope.clone();
         let task = cx.background_executor().spawn(async move {
@@ -809,15 +844,15 @@ impl FinderView {
             let _ = this.update(cx, |view, cx| {
                 match result {
                     Ok(count) => {
-                        view.status_text = SharedString::from(format!(
-                            "Extracted {} file(s) to {}",
-                            count,
-                            destination.display()
+                        view.status_text = SharedString::from(tf(
+                            Key::StatusExtractedFilesTo,
+                            &[&count.to_string(), &destination.display().to_string()],
                         ));
                         view.reveal_extracted_folder(&destination, cx);
                     }
                     Err(error) => {
-                        view.status_text = SharedString::from(format!("Extract failed: {}", error));
+                        view.status_text =
+                            SharedString::from(tf(Key::StatusExtractFailed, &[&error.to_string()]));
                         tracing::error!("Extract failed: {}", error);
                         view.update_directory_listing();
                     }
@@ -844,7 +879,7 @@ impl FinderView {
 
     pub(crate) fn begin_rename_selected(&mut self, cx: &mut Context<Self>) {
         if self.in_zip().is_some() {
-            self.status_text = SharedString::from("Rename is not available inside a ZIP archive");
+            self.status_text = SharedString::from(tr(Key::StatusRenameUnavailableZip));
             cx.notify();
             return;
         }
@@ -910,13 +945,13 @@ impl FinderView {
             if let Some(entry) = self.shell_items.get(&target_path).cloned() {
                 self.rename_state = RenameState::default();
                 if new_name.trim().is_empty() || new_name.contains(['\\', '/']) {
-                    self.status_text = SharedString::from("Rename failed: invalid name");
+                    self.status_text = SharedString::from(tr(Key::StatusRenameInvalidName));
                     cx.notify();
                     return;
                 }
-                self.status_text = SharedString::from(format!("Renaming {}...", entry.name));
+                self.status_text = SharedString::from(tf(Key::StatusRenamingEntry, &[&entry.name]));
                 let pidl = entry.pidl;
-                let success = format!("Renamed to {}", new_name.trim());
+                let success = tf(Key::StatusRenamedTo, &[new_name.trim()]);
                 let task = cx
                     .background_executor()
                     .spawn(async move { portable::rename_shell_item(&pidl, new_name.trim()) });
@@ -927,11 +962,12 @@ impl FinderView {
             let from = PathBuf::from(&target_path);
             match ops::rename_item(&from, &new_name) {
                 Ok(_) => {
-                    self.status_text = SharedString::from("Renamed");
+                    self.status_text = SharedString::from(tr(Key::StatusRenamed));
                     self.update_directory_listing();
                 }
                 Err(e) => {
-                    self.status_text = SharedString::from(format!("Rename failed: {}", e));
+                    self.status_text =
+                        SharedString::from(tf(Key::StatusRenameFailed, &[&e.to_string()]));
                 }
             }
         }
@@ -950,8 +986,7 @@ impl FinderView {
                 return;
             }
             if !input.is_dir {
-                self.status_text =
-                    SharedString::from("New files are not supported on portable devices");
+                self.status_text = SharedString::from(tr(Key::StatusNewFilesPortable));
                 cx.notify();
                 return;
             }
@@ -959,22 +994,22 @@ impl FinderView {
                 .shell_crumbs()
                 .and_then(|crumbs| crumbs.last().cloned())
             else {
-                self.status_text = SharedString::from("No portable folder available");
+                self.status_text = SharedString::from(tr(Key::StatusNoPortableFolder));
                 cx.notify();
                 return;
             };
             if name.contains(['\\', '/']) {
-                self.status_text = SharedString::from("Create failed: invalid name");
+                self.status_text = SharedString::from(tr(Key::StatusCreateInvalidName));
                 cx.notify();
                 return;
             }
-            self.status_text = SharedString::from(format!("Creating folder {}...", name));
+            self.status_text = SharedString::from(tf(Key::StatusCreatingFolder, &[&name]));
             let pidl = crumb.pidl;
             let folder_name = name.clone();
             let task = cx
                 .background_executor()
                 .spawn(async move { portable::new_shell_folder(&pidl, &folder_name) });
-            let success = format!("Created folder {}", name);
+            let success = tf(Key::StatusCreatedFolder, &[&name]);
             self.finish_shell_task(task, success, None, cx);
             cx.notify();
             return;
@@ -982,7 +1017,7 @@ impl FinderView {
         let active_right = self.dual_pane && self.active_pane == ActivePane::Right;
         if !active_right && self.in_zip().is_some() {
             self.create_input = None;
-            self.status_text = SharedString::from("Cannot create items inside a ZIP archive");
+            self.status_text = SharedString::from(tr(Key::StatusCannotCreateZip));
             cx.notify();
             return;
         }
@@ -997,7 +1032,7 @@ impl FinderView {
                 match result {
                     Ok(_) => {
                         self.status_text =
-                            SharedString::from(format!("Created {}", input.input.text));
+                            SharedString::from(tf(Key::StatusCreatedName, &[&input.input.text]));
                         self.update_directory_listing();
                         if self.dual_pane {
                             self.update_right_listing();
@@ -1005,7 +1040,8 @@ impl FinderView {
                         self.reveal_created_entry(&path, cx);
                     }
                     Err(e) => {
-                        self.status_text = SharedString::from(format!("Create failed: {}", e));
+                        self.status_text =
+                            SharedString::from(tf(Key::StatusCreateFailed, &[&e.to_string()]));
                     }
                 }
             }
@@ -1072,7 +1108,7 @@ impl FinderView {
                 }
                 _ => {}
             }
-            self.status_text = SharedString::from("Undo");
+            self.status_text = SharedString::from(tr(Key::StatusUndo));
             self.update_directory_listing();
         }
         cx.notify();
@@ -1086,7 +1122,7 @@ impl FinderView {
                 }
                 _ => {}
             }
-            self.status_text = SharedString::from("Redo");
+            self.status_text = SharedString::from(tr(Key::StatusRedo));
             self.update_directory_listing();
         }
         cx.notify();
@@ -1102,12 +1138,14 @@ impl FinderView {
             &self.bulk_rename.replacement,
         ) {
             Ok(renamed) => {
-                self.status_text = SharedString::from(format!("Renamed {} files", renamed.len()));
+                self.status_text =
+                    SharedString::from(tf(Key::StatusRenamedFiles, &[&renamed.len().to_string()]));
                 self.bulk_rename.active = false;
                 self.update_directory_listing();
             }
             Err(e) => {
-                self.status_text = SharedString::from(format!("Rename failed: {}", e));
+                self.status_text =
+                    SharedString::from(tf(Key::StatusRenameFailed, &[&e.to_string()]));
             }
         }
         cx.notify();
@@ -1117,14 +1155,12 @@ impl FinderView {
 
     pub(crate) fn do_content_search(&mut self, cx: &mut Context<Self>) {
         if self.active_left_is_shell() {
-            self.status_text =
-                SharedString::from("Content search is not available on portable devices yet");
+            self.status_text = SharedString::from(tr(Key::StatusContentSearchPortable));
             cx.notify();
             return;
         }
         if self.in_zip().is_some() {
-            self.status_text =
-                SharedString::from("Content search is not available inside a ZIP archive");
+            self.status_text = SharedString::from(tr(Key::StatusContentSearchZip));
             cx.notify();
             return;
         }
@@ -1134,7 +1170,8 @@ impl FinderView {
             .iter()
             .map(|p| p.to_string_lossy().to_string())
             .collect();
-        self.status_text = SharedString::from(format!("Found {} files", results.len()));
+        self.status_text =
+            SharedString::from(tf(Key::StatusFoundFiles, &[&results.len().to_string()]));
         cx.notify();
     }
 

@@ -48,6 +48,8 @@ RustExplorer é uma alternativa rápida e nativa ao Explorador de Arquivos do Wi
 - **Portátil ou instalado** — execute o único `.exe` sem instalar nada ou use o instalador opcional por usuário com atalhos, integração com o Explorador e desinstalador limpo.
 - **Código aberto (MIT)** — escrito em Rust, fácil de inspecionar, auditar e estender.
 
+- **Seis idiomas de interface** — inglês, espanhol, francês, alemão, português (Brasil) e russo. Segue o idioma de exibição do Windows por padrão e pode ser alterado em **Settings**.
+
 ## Capturas de tela
 
 <p align="center">
@@ -83,6 +85,7 @@ Abra um segundo painel com `Ctrl+D`. Cada lado tem suas próprias abas, históri
 - Popup modal de progresso: porcentagem real para ZIP e 7Z, animação indeterminada para RAR/TAR/TAR.GZ.
 - Ferramentas externas rodam ocultas, sem janelas de console.
 - Navegue por arquivos `.zip` como pastas virtuais, extraia tudo ou apenas a seleção e abra arquivos de dentro de um ZIP. Caminhos inseguros são rejeitados.
+- **Lixeira** como aba na barra lateral: navegue pelos itens excluídos de todas as unidades, restaure-os ao local original, exclua permanentemente, esvazie a lixeira com confirmação e envie para a lixeira os arquivos excluídos no RustExplorer.
 
 ### Celulares, unidades USB e shell
 Unidades conectadas aparecem automaticamente com barras de capacidade. Celulares MTP aparecem como dispositivos portáteis e podem ser navegados, pesquisados, visualizados e modificados dentro do RustExplorer: criar pastas, renomear, excluir, copiar/recortar/colar e arrastar e soltar nos dois sentidos entre PC e celular.

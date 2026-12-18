@@ -24,6 +24,7 @@ image.workspace = true
 zip.workspace = true
 open.workspace = true
 futures.workspace = true
+chrono.workspace = true
 
 [build-dependencies]
 embed-resource = "3.0"
@@ -51,6 +52,7 @@ windows = { version = "0.61", features = [
 ] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Gdi",
     "Win32_Storage_FileSystem",
     "Win32_UI_Input_KeyboardAndMouse",

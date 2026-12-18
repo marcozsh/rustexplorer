@@ -264,7 +264,7 @@ impl FinderView {
                     if let Some(copy) = copy {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy));
                         if kind == InputKind::Address {
-                            self.status_text = SharedString::from("Address copied");
+                            self.status_text = SharedString::from(tr(Key::StatusAddressCopied));
                             cx.notify();
                         }
                     }
@@ -278,7 +278,7 @@ impl FinderView {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(cut));
                         match kind {
                             InputKind::Address => {
-                                self.status_text = SharedString::from("Address cut");
+                                self.status_text = SharedString::from(tr(Key::StatusAddressCut));
                             }
                             InputKind::SettingsStart => {
                                 self.settings_error = None;
@@ -627,9 +627,7 @@ impl FinderView {
                         );
                     }
                     None => {
-                        self.status_text = SharedString::from(
-                            "Drop items onto a folder, a sidebar favorite, or an empty area of a pane",
-                        );
+                        self.status_text = SharedString::from(tr(Key::StatusDropItemsOntoFolder));
                         cx.notify();
                     }
                 }
@@ -650,10 +648,12 @@ impl FinderView {
                 }
                 let added = paths.len();
                 self.right_selected.extend(paths);
-                self.status_text =
-                    SharedString::from(format!("Selected {} items", self.right_selected.len()));
+                self.status_text = SharedString::from(tf(
+                    Key::StatusSelectedItems,
+                    &[&self.right_selected.len().to_string()],
+                ));
                 if added == 0 && !additive {
-                    self.status_text = SharedString::from("Selection cleared");
+                    self.status_text = SharedString::from(tr(Key::StatusSelectionCleared));
                 }
             } else {
                 self.active_pane = ActivePane::Left;
@@ -661,8 +661,10 @@ impl FinderView {
                     self.current_selected_mut().clear();
                 }
                 self.current_selected_mut().extend(paths);
-                self.status_text =
-                    SharedString::from(format!("Selected {} items", self.current_selected().len()));
+                self.status_text = SharedString::from(tf(
+                    Key::StatusSelectedItems,
+                    &[&self.current_selected().len().to_string()],
+                ));
             }
             self.refresh_preview_for_selection(cx);
             cx.notify();
@@ -675,7 +677,7 @@ impl FinderView {
                 self.active_pane = ActivePane::Left;
                 self.current_selected_mut().clear();
             }
-            self.status_text = SharedString::from("Selection cleared");
+            self.status_text = SharedString::from(tr(Key::StatusSelectionCleared));
             self.refresh_preview_for_selection(cx);
             cx.notify();
         }
@@ -819,6 +821,11 @@ impl FinderView {
         let shift = modifiers.shift;
 
         if self.compress_dialog.is_some() {
+            return;
+        }
+
+        if self.is_recycle_bin_tab() {
+            self.on_recycle_bin_key(key, control, cx);
             return;
         }
 
@@ -1021,9 +1028,9 @@ impl FinderView {
                         }
                         if self.in_zip().is_none() {
                             if let Err(error) = open_properties_dialog(&path) {
-                                self.status_text = SharedString::from(format!(
-                                    "Could not open properties: {}",
-                                    error
+                                self.status_text = SharedString::from(tf(
+                                    Key::StatusCouldNotOpenProperties,
+                                    &[&error.to_string()],
                                 ));
                                 cx.notify();
                             }
@@ -1041,7 +1048,7 @@ impl FinderView {
                 self.file_drag = None;
                 self.folder_drag = None;
                 self.drag_watch_generation = self.drag_watch_generation.wrapping_add(1);
-                self.status_text = SharedString::from("Drag cancelled");
+                self.status_text = SharedString::from(tr(Key::StatusDragCancelled));
                 cx.notify();
             } else if self.context_menu.visible {
                 self.context_menu.visible = false;
@@ -1149,7 +1156,7 @@ impl FinderView {
         if !event.modifiers.control {
             return;
         }
-        if self.is_settings_tab() {
+        if self.is_settings_tab() || self.is_recycle_bin_tab() {
             return;
         }
 
@@ -1261,7 +1268,7 @@ impl FinderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.is_settings_tab() {
+        if self.is_settings_tab() || self.is_recycle_bin_tab() {
             return;
         }
         // Los clics derechos sobre ítems los manejan las filas (y cortan la propagación).

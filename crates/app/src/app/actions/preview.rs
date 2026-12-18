@@ -28,7 +28,7 @@ impl FinderView {
         self.pdf_page_count = 0;
         let Some(entry) = self.shell_items.get(target).cloned() else {
             self.preview_content = Some(PreviewContent::Error(
-                "Portable item is no longer available".to_string(),
+                tr(Key::StatusPortableItemUnavailable).to_string(),
             ));
             cx.notify();
             return;
@@ -42,7 +42,7 @@ impl FinderView {
             return;
         }
         self.preview_content = Some(PreviewContent::Text(
-            "Cargando archivo del dispositivo...".to_string(),
+            tr(Key::PreviewLoadingDevice).to_string(),
         ));
         let expected_path = target.to_string();
         let task = cx
@@ -61,7 +61,7 @@ impl FinderView {
                     }
                     Err(error) => {
                         view.preview_content =
-                            Some(PreviewContent::Error(format!("Portable file: {}", error)));
+                            Some(PreviewContent::Error(tf(Key::PreviewPortableError, &[&error])));
                         view.replace_preview_image(PreviewImageState::None);
                         cx.notify();
                     }
@@ -150,7 +150,7 @@ impl FinderView {
             let (bytes, page_count) =
                 pdf::render_page_png(std::path::Path::new(&pdf_path), page, 900)?;
             let image = icons::png_to_render_image(&bytes)
-                .ok_or_else(|| "Invalid PDF preview image".to_string())?;
+                .ok_or_else(|| tr(Key::PreviewInvalidPdf).to_string())?;
             Ok::<_, String>((image, page_count))
         });
         cx.spawn(async move |this, cx| {
@@ -166,7 +166,7 @@ impl FinderView {
                     }
                     Err(error) => {
                         view.preview_content =
-                            Some(PreviewContent::Error(format!("PDF: {}", error)));
+                            Some(PreviewContent::Error(tf(Key::PreviewPdfError, &[&error])));
                         view.replace_preview_image(PreviewImageState::None);
                     }
                 }

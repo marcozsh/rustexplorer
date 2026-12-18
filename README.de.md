@@ -48,6 +48,8 @@ RustExplorer ist eine schnelle, native Alternative zum Windows-Explorer für all
 - **Portable oder installiert** — die einzelne `.exe` ohne Installation ausführen oder den optionalen Pro-Benutzer-Installer mit Verknüpfungen, Explorer-Integration und sauberer Deinstallation nutzen.
 - **Open Source (MIT)** — in Rust geschrieben, leicht zu prüfen, zu auditieren und zu erweitern.
 
+- **Sechs Oberflächensprachen** — Englisch, Spanisch, Französisch, Deutsch, Portugiesisch (Brasilien) und Russisch. Folgt standardmäßig der Anzeigesprache von Windows und ist in **Settings** änderbar.
+
 ## Screenshots
 
 <p align="center">
@@ -83,6 +85,7 @@ Nur sichtbare Zeilen werden gerendert. RustExplorer liest Ordner direkt von der 
 - Modaler Fortschrittsdialog: echte Prozentanzeige für ZIP und 7Z, unbestimmte Animation für RAR/TAR/TAR.GZ.
 - Externe Werkzeuge laufen verborgen – ohne Konsolenfenster.
 - `.zip`-Dateien als virtuelle Ordner durchsuchen, alles oder nur die Auswahl entpacken und Dateien aus einem Archiv öffnen. Unsichere Pfade werden abgelehnt.
+- **Papierkorb** als Tab in der Seitenleiste: Gelöschte Elemente aller Laufwerke durchsuchen, an ihren ursprünglichen Ort wiederherstellen, endgültig löschen, den Papierkorb mit Bestätigung leeren und in RustExplorer gelöschte Dateien in den Papierkorb verschieben.
 
 ### Telefone, USB-Laufwerke und Shell
 Verbundene Laufwerke erscheinen automatisch mit Kapazitätsbalken. MTP-Telefone erscheinen als portable Geräte und können in RustExplorer durchsucht, in der Vorschau betrachtet und bearbeitet werden: Ordner erstellen, umbenennen, löschen, kopieren/ausschneiden/einfügen und Drag & Drop in beide Richtungen zwischen PC und Telefon.

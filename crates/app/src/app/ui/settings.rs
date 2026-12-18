@@ -56,30 +56,38 @@ impl FinderView {
         let theme = self.theme;
         let theme_preference = self.theme_preference;
         let resolved_theme = self.resolved_theme;
+        let language_preference = self.language_preference;
         let start_folder = self.start_folder_setting.clone();
         let start_edit = self.settings_start_edit.clone();
         let settings_error = self.settings_error.clone();
         let caret_visible = self.caret_visible;
         let default_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let resolved_system_language = detect_system_language();
 
         let theme_options = [
             (
                 ThemePreference::Light,
-                "Light",
-                "Always use the light theme",
+                Key::ThemeLight,
+                Key::ThemeLightDesc,
             ),
-            (ThemePreference::Dark, "Dark", "Always use the dark theme"),
+            (
+                ThemePreference::Dark,
+                Key::ThemeDark,
+                Key::ThemeDarkDesc,
+            ),
             (
                 ThemePreference::System,
-                "System",
-                "Follow the Windows app theme",
+                Key::ThemeSystem,
+                Key::ThemeSystemDesc,
             ),
         ];
 
         let theme_cards = theme_options
             .into_iter()
-            .map(|(preference, title, desc)| {
+            .map(|(preference, title_key, desc_key)| {
                 let selected = theme_preference == preference;
+                let title = tr(title_key);
+                let desc = tr(desc_key);
                 div()
                     .id(gpui::ElementId::Name(
                         format!("settings-theme-{}", preference.label().to_lowercase()).into(),
@@ -122,12 +130,85 @@ impl FinderView {
             .collect::<Vec<_>>();
 
         let system_hint = if theme_preference == ThemePreference::System {
-            Some(format!(
-                "Windows is currently set to {} mode.",
-                match resolved_theme {
-                    ResolvedTheme::Light => "light",
-                    ResolvedTheme::Dark => "dark",
-                }
+            Some(tr(match resolved_theme {
+                ResolvedTheme::Light => Key::WindowsThemeLight,
+                ResolvedTheme::Dark => Key::WindowsThemeDark,
+            }))
+        } else {
+            None
+        };
+
+        let language_options: Vec<(LanguagePreference, &'static str, &'static str)> = std::iter::once((
+            LanguagePreference::System,
+            tr(Key::LanguageSystem),
+            "system",
+        ))
+        .chain(Language::ALL.into_iter().map(|language| {
+            (
+                LanguagePreference::for_language(language),
+                language.native_name(),
+                match language {
+                    Language::English => "english",
+                    Language::Spanish => "spanish",
+                    Language::French => "french",
+                    Language::German => "german",
+                    Language::PortugueseBrazil => "portuguese_brazil",
+                    Language::Russian => "russian",
+                },
+            )
+        }))
+        .collect();
+
+        let language_cards = language_options
+            .into_iter()
+            .map(|(preference, label, id_suffix)| {
+                let selected = language_preference == preference;
+                div()
+                    .id(gpui::ElementId::Name(
+                        format!("settings-language-{}", id_suffix).into(),
+                    ))
+                    .w(px(212.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(if selected { theme.accent } else { theme.border })
+                    .bg(if selected {
+                        gpui::rgba(0xE6394626)
+                    } else {
+                        theme.bg_primary
+                    })
+                    .hover(|s| s.bg(theme.bg_hover))
+                    .cursor_pointer()
+                    .px_3()
+                    .py(px(10.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .min_w(px(0.))
+                            .text_sm()
+                            .text_color(theme.text_primary)
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .font_family(X_ICON_FONT)
+                            .text_size(px(12.))
+                            .text_color(theme.accent)
+                            .child(if selected { "\u{E73E}" } else { "" }),
+                    )
+                    .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                        this.set_language_preference(preference, cx);
+                    }))
+            })
+            .collect::<Vec<_>>();
+
+        let language_hint = if language_preference == LanguagePreference::System {
+            Some(tf(
+                Key::LanguageSystemHint,
+                &[resolved_system_language.native_name()],
             ))
         } else {
             None
@@ -139,7 +220,7 @@ impl FinderView {
                 InputKind::SettingsStart,
                 true,
                 caret_visible,
-                "Type a folder path...",
+                tr(Key::StartFolderPlaceholder),
                 theme.text_primary,
                 theme.chrome_text_dim,
                 theme.field_bg,
@@ -174,7 +255,7 @@ impl FinderView {
             let (display, color) = match &start_folder {
                 Some(path) => (path.to_string_lossy().to_string(), theme.text_primary),
                 None => (
-                    format!("Default ({})", default_dir.display()),
+                    tf(Key::DefaultFolder, &[&default_dir.display().to_string()]),
                     theme.text_secondary,
                 ),
             };
@@ -203,7 +284,7 @@ impl FinderView {
             vec![
                 settings_button(
                     "settings-start-save",
-                    "Save",
+                    tr(Key::Save),
                     true,
                     true,
                     &theme,
@@ -214,7 +295,7 @@ impl FinderView {
                 .into_any_element(),
                 settings_button(
                     "settings-start-cancel",
-                    "Cancel",
+                    tr(Key::Cancel),
                     false,
                     true,
                     &theme,
@@ -228,7 +309,7 @@ impl FinderView {
             vec![
                 settings_button(
                     "settings-start-change",
-                    "Change",
+                    tr(Key::Change),
                     true,
                     true,
                     &theme,
@@ -239,7 +320,7 @@ impl FinderView {
                 .into_any_element(),
                 settings_button(
                     "settings-start-home",
-                    "Home folder",
+                    tr(Key::HomeFolder),
                     false,
                     true,
                     &theme,
@@ -250,7 +331,7 @@ impl FinderView {
                 .into_any_element(),
                 settings_button(
                     "settings-start-reset",
-                    "Reset",
+                    tr(Key::Reset),
                     false,
                     start_folder.is_some(),
                     &theme,
@@ -282,38 +363,44 @@ impl FinderView {
                 .child(div().text_xs().text_color(theme.text_secondary).child(desc))
         };
 
-        let appearance_section = section_style(
-            "Theme",
-            "Choose how RustExplorer looks. System follows your Windows app theme.",
-        )
-        .child(div().flex().gap(px(10.)).children(theme_cards))
-        .when_some(system_hint, |this, hint| {
-            this.child(div().text_xs().text_color(theme.text_secondary).child(hint))
-        });
+        let appearance_section = section_style(tr(Key::ThemeTitle), tr(Key::ThemeDesc))
+            .child(div().flex().gap(px(10.)).children(theme_cards))
+            .when_some(system_hint, |this, hint| {
+                this.child(div().text_xs().text_color(theme.text_secondary).child(hint))
+            });
 
-        let start_section = section_style(
-            "Start folder",
-            "Folder that opens when RustExplorer starts without a path argument.",
-        )
-        .child(div().flex().items_center().gap(px(8.)).child(start_field))
-        .when_some(settings_error, |this, error| {
-            this.child(div().text_xs().text_color(theme.accent_bright).child(error))
-        })
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .children(action_buttons),
-        )
-        .when(!is_editing && start_folder.is_some(), |this| {
-            this.child(
+        let language_section = section_style(tr(Key::LanguageTitle), tr(Key::LanguageDesc))
+            .child(
                 div()
-                    .text_xs()
-                    .text_color(theme.text_secondary)
-                    .child("Saved. Takes effect the next time RustExplorer starts."),
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(10.))
+                    .children(language_cards),
             )
-        });
+            .when_some(language_hint, |this, hint| {
+                this.child(div().text_xs().text_color(theme.text_secondary).child(hint))
+            });
+
+        let start_section = section_style(tr(Key::StartFolderTitle), tr(Key::StartFolderDesc))
+            .child(div().flex().items_center().gap(px(8.)).child(start_field))
+            .when_some(settings_error, |this, error| {
+                this.child(div().text_xs().text_color(theme.accent_bright).child(error))
+            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .children(action_buttons),
+            )
+            .when(!is_editing && start_folder.is_some(), |this| {
+                this.child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_secondary)
+                        .child(tr(Key::StartFolderSavedHint)),
+                )
+            });
 
         div()
             .id("settings-page")
@@ -343,16 +430,17 @@ impl FinderView {
                                 div()
                                     .text_size(px(26.))
                                     .text_color(theme.text_primary)
-                                    .child("Settings"),
+                                    .child(tr(Key::SettingsTitle)),
                             )
                             .child(
                                 div()
                                     .text_sm()
                                     .text_color(theme.text_secondary)
-                                    .child("Changes are saved automatically."),
+                                    .child(tr(Key::SettingsSubtitle)),
                             ),
                     )
                     .child(appearance_section)
+                    .child(language_section)
                     .child(start_section),
             )
             .into_any_element()

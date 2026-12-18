@@ -90,7 +90,7 @@ impl FinderView {
                             None
                         }
                     }
-                    Location::Zip { .. } => None,
+                    Location::Zip { .. } | Location::Settings => None,
                 },
                 ActivePane::Right => self
                     .right_path
@@ -113,6 +113,7 @@ impl FinderView {
                         pidl: item.pidl.clone(),
                     }),
                 Location::Fs(_) => Some(DropFolder::Local(PathBuf::from(&entry.path))),
+                Location::Settings => None,
             }
         } else {
             Some(DropFolder::Local(PathBuf::from(&entry.path)))
@@ -285,7 +286,7 @@ impl FinderView {
                     target: crumb.target.clone(),
                     pidl: crumb.pidl.clone(),
                 }),
-                Location::Zip { .. } => None,
+                Location::Zip { .. } | Location::Settings => None,
             },
             DropDestination::Pane(ActivePane::Right) => {
                 if self.dual_pane {
@@ -1024,7 +1025,7 @@ impl FinderView {
         viewport: gpui::Size<gpui::Pixels>,
         cx: &mut Context<Self>,
     ) {
-        if paths.is_empty() {
+        if paths.is_empty() || self.is_settings_tab() {
             return;
         }
         let x = position.x / px(1.);

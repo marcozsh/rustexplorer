@@ -104,6 +104,53 @@ pub(crate) fn save_app_settings(settings: &AppSettings) -> std::io::Result<()> {
     std::fs::write(get_settings_path(), content)
 }
 
+/// Detect whether Windows is configured to use light colors for apps.
+/// Reads `AppsUseLightTheme` from the current user's Personalize registry key.
+pub(crate) fn detect_system_theme() -> ResolvedTheme {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::core::w;
+        use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+        let mut value: u32 = 0;
+        let mut size: u32 = std::mem::size_of::<u32>() as u32;
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+                w!("AppsUseLightTheme"),
+                RRF_RT_REG_DWORD,
+                None,
+                Some(&mut value as *mut u32 as *mut core::ffi::c_void),
+                Some(&mut size),
+            )
+        };
+        if status.0 == 0 && value != 0 {
+            ResolvedTheme::Light
+        } else {
+            ResolvedTheme::Dark
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        ResolvedTheme::Dark
+    }
+}
+
+pub(crate) fn resolve_theme(preference: ThemePreference) -> ResolvedTheme {
+    match preference {
+        ThemePreference::Dark => ResolvedTheme::Dark,
+        ThemePreference::Light => ResolvedTheme::Light,
+        ThemePreference::System => detect_system_theme(),
+    }
+}
+
+pub(crate) fn palette_for_theme(resolved: ResolvedTheme) -> ArchDarkTheme {
+    match resolved {
+        ResolvedTheme::Dark => ArchDarkTheme::dark(),
+        ResolvedTheme::Light => ArchDarkTheme::light(),
+    }
+}
+
 /// Información de una unidad de disco para mostrarla en la sidebar.
 #[derive(Clone)]
 pub(crate) struct DriveInfo {
@@ -362,79 +409,12 @@ pub(crate) fn next_char_boundary(text: &str, index: usize) -> usize {
             .unwrap_or(1)
 }
 
-pub(crate) fn handle_text_key(
-    text: &mut String,
-    cursor: &mut usize,
-    key: &str,
-    control: bool,
-    alt: bool,
-) -> bool {
-    *cursor = clamp_char_boundary(text, *cursor);
-    match key {
-        "left" => {
-            *cursor = prev_char_boundary(text, *cursor);
-            true
-        }
-        "right" => {
-            *cursor = next_char_boundary(text, *cursor);
-            true
-        }
-        "home" => {
-            *cursor = 0;
-            true
-        }
-        "end" => {
-            *cursor = text.len();
-            true
-        }
-        "backspace" => {
-            if *cursor > 0 {
-                let prev = prev_char_boundary(text, *cursor);
-                text.remove(prev);
-                *cursor = prev;
-            }
-            true
-        }
-        "delete" => {
-            if *cursor < text.len() {
-                text.remove(*cursor);
-            }
-            true
-        }
-        "space" if !control && !alt => {
-            text.insert(*cursor, ' ');
-            *cursor += 1;
-            true
-        }
-        _ => {
-            if control || alt {
-                return false;
-            }
-            let mut chars = key.chars();
-            if let (Some(ch), None) = (chars.next(), chars.next()) {
-                if !ch.is_control() {
-                    text.insert(*cursor, ch);
-                    *cursor += ch.len_utf8();
-                    return true;
-                }
-            }
-            false
-        }
-    }
-}
-
-/// Fixed x offset (client px) where the editable address text area starts
-/// (sidebar nav buttons + row padding + address icon).
-pub(crate) const ADDRESS_TEXT_LEFT: f32 = 172.0;
-/// Fixed horizontal space (px) taken by nav buttons, padding, icon and cancel button.
-pub(crate) const ADDRESS_TEXT_MARGIN: f32 = 462.0;
-
-pub(crate) fn address_visible_width(viewport_width: f32) -> f32 {
-    (viewport_width - ADDRESS_TEXT_MARGIN).max(40.0)
-}
-
-/// Lay out an address-bar line with the exact font used by its editable view.
-pub(crate) fn address_text_layout(window: &Window, text: &str) -> Arc<gpui::LineLayout> {
+/// Lay out a single-line editable text value with the exact font used by inputs.
+pub(crate) fn text_input_layout(
+    window: &Window,
+    text: &str,
+    font_size: f32,
+) -> Arc<gpui::LineLayout> {
     let run = gpui::TextRun {
         len: text.len(),
         font: gpui::font(X_UI_FONT),
@@ -445,28 +425,7 @@ pub(crate) fn address_text_layout(window: &Window, text: &str) -> Arc<gpui::Line
     };
     window
         .text_system()
-        .layout_line(text, px(12.0), &[run], None)
-}
-
-/// Map a window x coordinate to a byte offset inside the address text,
-/// accounting for the current horizontal scroll offset.
-pub(crate) fn address_index_for_x(
-    window: &Window,
-    text: &str,
-    scroll_offset: f32,
-    window_x: f32,
-    viewport_width: f32,
-) -> usize {
-    if text.is_empty() {
-        return 0;
-    }
-    let visible_width = address_visible_width(viewport_width);
-    let local_x = (window_x - ADDRESS_TEXT_LEFT).clamp(0.0, visible_width) + scroll_offset;
-    let layout = address_text_layout(window, text);
-    clamp_char_boundary(
-        text,
-        layout.closest_index_for_x(px(local_x)).min(text.len()),
-    )
+        .layout_line(text, px(font_size), &[run], None)
 }
 
 pub(crate) fn address_word_left(text: &str, cursor: usize) -> usize {
@@ -542,11 +501,6 @@ pub(crate) fn expand_environment_variables(input: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-pub(crate) fn render_with_cursor(text: &str, cursor: usize) -> String {
-    let cursor = clamp_char_boundary(text, cursor);
-    format!("{}▎{}", &text[..cursor], &text[cursor..])
 }
 
 pub(crate) fn tag_color_to_rgba(tc: TagColor) -> gpui::Rgba {
@@ -654,13 +608,21 @@ mod tests {
     fn app_settings_roundtrip() {
         let settings = AppSettings {
             view_mode: Some(ViewMode::Grid),
+            theme: ThemePreference::Light,
+            start_folder: Some(PathBuf::from("C:\\Users")),
         };
         let json = serde_json::to_string(&settings).unwrap();
         assert!(json.contains("\"grid\""));
+        assert!(json.contains("\"light\""));
+        assert!(json.contains("start_folder"));
         let restored: AppSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.view_mode, Some(ViewMode::Grid));
+        assert_eq!(restored.theme, ThemePreference::Light);
+        assert_eq!(restored.start_folder, Some(PathBuf::from("C:\\Users")));
         let defaulted: AppSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(defaulted.view_mode, None);
+        assert_eq!(defaulted.theme, ThemePreference::System);
+        assert_eq!(defaulted.start_folder, None);
         assert_eq!(
             AppSettings::default()
                 .view_mode

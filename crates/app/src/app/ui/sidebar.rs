@@ -50,7 +50,7 @@ impl FinderView {
                     .flex_shrink_0()
                     .rounded(px(4.))
                     .mx_1()
-                    .when(drop_hover, |s| s.bg(gpui::rgba(0xE6394640)))
+                    .when(drop_hover, |s| s.bg(theme.selection_bg))
                     .hover(|s| s.bg(theme.bg_hover))
                     .text_color(theme.text_primary)
                     .text_sm()
@@ -138,12 +138,12 @@ impl FinderView {
                                 .w_full()
                                 .h(px(6.))
                                 .rounded(px(2.))
-                                .bg(gpui::rgb(0xc8c8c8))
+                                .bg(theme.drive_track)
                                 .child(
                                     div()
                                         .h_full()
                                         .rounded(px(2.))
-                                        .bg(gpui::rgb(0x2f7ff7))
+                                        .bg(theme.drive_fill)
                                         .w(relative(info.used_fraction.clamp(0.0, 1.0))),
                                 ),
                         )
@@ -191,78 +191,40 @@ impl FinderView {
                         })
                 }
             }))
-            .child(div().flex_shrink_0().h(px(8.)))
             .child(
                 div()
                     .flex_shrink_0()
-                    .px_2()
-                    .py_1()
-                    .text_color(theme.text_secondary)
-                    .text_xs()
-                    .child("Shortcuts"),
+                    .mx_2()
+                    .my_1()
+                    .h(px(1.))
+                    .bg(theme.border),
             )
             .child(
                 div()
+                    .id("open-settings")
                     .flex_shrink_0()
+                    .mx_1()
+                    .rounded(px(4.))
+                    .flex()
+                    .items_center()
+                    .gap_2()
                     .px_2()
-                    .py_1()
-                    .text_color(theme.text_secondary)
-                    .text_xs()
-                    .child("Ctrl+T: New tab"),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .px_2()
-                    .py_1()
-                    .text_color(theme.text_secondary)
-                    .text_xs()
-                    .child("Ctrl+D: Dual pane"),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .px_2()
-                    .py_1()
-                    .text_color(theme.text_secondary)
-                    .text_xs()
-                    .child("Ctrl+1/2: View"),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .px_2()
-                    .py_1()
-                    .text_color(theme.text_secondary)
-                    .text_xs()
-                    .child("Ctrl+Z/Y: Undo/Redo"),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .px_2()
-                    .py_1()
-                    .text_color(theme.text_secondary)
-                    .text_xs()
-                    .child("Space: Preview"),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .px_2()
-                    .py_1()
-                    .text_color(theme.text_secondary)
-                    .text_xs()
-                    .child("F2: Rename"),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .px_2()
-                    .py_1()
-                    .text_color(theme.text_secondary)
-                    .text_xs()
-                    .child("Del: Delete"),
+                    .py_2()
+                    .text_color(theme.text_primary)
+                    .text_sm()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme.bg_hover))
+                    .child(
+                        div()
+                            .font_family(X_ICON_FONT)
+                            .text_size(px(15.))
+                            .text_color(theme.text_secondary)
+                            .child("\u{E713}"),
+                    )
+                    .child("Settings")
+                    .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                        this.open_settings_tab(cx);
+                    })),
             )
     }
 }

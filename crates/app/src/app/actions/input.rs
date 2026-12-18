@@ -1,5 +1,13 @@
 use super::super::*;
 
+fn sanitize_pasted_input(raw: &str, strip_quotes: bool) -> String {
+    let mut text = raw.lines().next().unwrap_or("").to_string();
+    if strip_quotes && text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
+        text = text[1..text.len() - 1].to_string();
+    }
+    text
+}
+
 impl FinderView {
     pub(crate) fn is_dragging_interaction(&self) -> bool {
         self.marquee
@@ -7,6 +15,326 @@ impl FinderView {
             .is_some_and(|marquee| marquee.dragging)
             || self.folder_drag.as_ref().is_some_and(|drag| drag.dragging)
             || self.file_drag.as_ref().is_some_and(|drag| drag.dragging)
+    }
+
+    /// True while one of the modal text dialogs is open.
+    pub(crate) fn has_modal_input(&self) -> bool {
+        self.rename_state.active
+            || self.create_input.is_some()
+            || self.bulk_rename.active
+            || self.content_search.active
+    }
+
+    /// True when the primary (highest-priority) text input is active, excluding search.
+    pub(crate) fn has_primary_input(&self) -> bool {
+        self.has_modal_input()
+            || self.address_edit.is_some()
+            || (self.is_settings_tab() && self.settings_start_edit.is_some())
+    }
+
+    /// True when any standard text input currently accepts keyboard input.
+    pub(crate) fn any_text_input_focused(&self) -> bool {
+        self.has_primary_input() || self.search_focused
+    }
+
+    pub(crate) fn input_state(&self, kind: InputKind) -> Option<&TextInputState> {
+        match kind {
+            InputKind::Rename => self.rename_state.active.then_some(&self.rename_state.input),
+            InputKind::Create => self.create_input.as_ref().map(|input| &input.input),
+            InputKind::BulkRename => self.bulk_rename.active.then_some(&self.bulk_rename.input),
+            InputKind::ContentSearch => self
+                .content_search
+                .active
+                .then_some(&self.content_search.input),
+            InputKind::SettingsStart => {
+                if self.is_settings_tab() {
+                    self.settings_start_edit.as_ref()
+                } else {
+                    None
+                }
+            }
+            InputKind::Address => self.address_edit.as_ref(),
+            InputKind::Search => {
+                (self.search_focused && !self.has_primary_input()).then_some(&self.search_input)
+            }
+        }
+    }
+
+    pub(crate) fn input_state_mut(&mut self, kind: InputKind) -> Option<&mut TextInputState> {
+        match kind {
+            InputKind::Rename => self
+                .rename_state
+                .active
+                .then_some(&mut self.rename_state.input),
+            InputKind::Create => self.create_input.as_mut().map(|input| &mut input.input),
+            InputKind::BulkRename => self
+                .bulk_rename
+                .active
+                .then_some(&mut self.bulk_rename.input),
+            InputKind::ContentSearch => self
+                .content_search
+                .active
+                .then_some(&mut self.content_search.input),
+            InputKind::SettingsStart => {
+                if self.is_settings_tab() {
+                    self.settings_start_edit.as_mut()
+                } else {
+                    None
+                }
+            }
+            InputKind::Address => self.address_edit.as_mut(),
+            InputKind::Search => {
+                (self.search_focused && !self.has_primary_input()).then_some(&mut self.search_input)
+            }
+        }
+    }
+
+    fn active_input_drag_kind(&self) -> Option<InputKind> {
+        INPUT_KINDS.iter().copied().find(|kind| {
+            self.input_state(*kind)
+                .is_some_and(|state| state.drag_anchor.is_some())
+        })
+    }
+
+    /// Finish any mouse-drag text selection. Returns true if a drag was active.
+    fn clear_input_drags(&mut self, cx: &mut Context<Self>) -> bool {
+        let mut cleared = false;
+        for kind in INPUT_KINDS {
+            if let Some(state) = self.input_state_mut(kind) {
+                if state.drag_anchor.take().is_some() {
+                    cleared = true;
+                }
+            }
+        }
+        if cleared {
+            cx.notify();
+        }
+        cleared
+    }
+
+    /// Shared mouse-down handling for every standard text input.
+    pub(crate) fn input_mouse_down(
+        &mut self,
+        kind: InputKind,
+        event: &gpui::MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.focus(&self.focus_handle);
+        self.caret_visible = true;
+        match kind {
+            InputKind::Address => {
+                self.search_focused = false;
+                self.search_input.selection_anchor = None;
+                self.search_input.drag_anchor = None;
+                if self.address_edit.is_none() {
+                    self.begin_address_edit(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+            }
+            InputKind::Search => {
+                self.address_edit = None;
+                self.search_focused = true;
+            }
+            _ => {}
+        }
+        let window_x = event.position.x / px(1.0);
+        let font_size = kind.font_size();
+        let shift = event.modifiers.shift;
+        let click_count = event.click_count;
+        let Some(state) = self.input_state_mut(kind) else {
+            cx.stop_propagation();
+            return;
+        };
+        state.clamp();
+        let index = state.index_for_window_x(window, window_x, font_size);
+        state.mouse_down_at(index, shift, click_count);
+        cx.notify();
+        cx.stop_propagation();
+    }
+
+    /// Extend a mouse-drag selection while the left button stays pressed.
+    pub(crate) fn input_mouse_drag(
+        &mut self,
+        kind: InputKind,
+        window_x: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.caret_visible = true;
+        let font_size = kind.font_size();
+        let Some(state) = self.input_state_mut(kind) else {
+            return;
+        };
+        if state.drag_anchor.is_none() {
+            return;
+        }
+        let index = state.drag_index_for_window_x(window, window_x, font_size);
+        let before = (state.cursor, state.selection_anchor);
+        state.mouse_drag_to(index);
+        if (state.cursor, state.selection_anchor) != before {
+            cx.notify();
+        }
+    }
+
+    /// Shared keyboard handling for every standard text input.
+    pub(crate) fn handle_input_key(
+        &mut self,
+        kind: InputKind,
+        key: &str,
+        key_char: Option<&str>,
+        control: bool,
+        alt: bool,
+        shift: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.caret_visible = true;
+        match key {
+            "escape" => {
+                match kind {
+                    InputKind::Rename => {
+                        self.rename_state = RenameState::default();
+                    }
+                    InputKind::Create => {
+                        self.create_input = None;
+                    }
+                    InputKind::BulkRename => {
+                        self.bulk_rename.active = false;
+                        self.bulk_rename.input.selection_anchor = None;
+                        self.bulk_rename.input.drag_anchor = None;
+                    }
+                    InputKind::ContentSearch => {
+                        self.content_search.active = false;
+                        self.content_search.input.selection_anchor = None;
+                        self.content_search.input.drag_anchor = None;
+                    }
+                    InputKind::SettingsStart => {
+                        self.cancel_settings_folder_edit(cx);
+                        return true;
+                    }
+                    InputKind::Address => {
+                        self.address_edit = None;
+                    }
+                    InputKind::Search => {
+                        self.clear_search();
+                        self.search_focused = false;
+                    }
+                }
+                cx.notify();
+                return true;
+            }
+            "enter" => {
+                match kind {
+                    InputKind::Rename => self.do_rename(cx),
+                    InputKind::Create => self.do_create(cx),
+                    InputKind::BulkRename => self.do_bulk_rename(cx),
+                    InputKind::ContentSearch => self.do_content_search(cx),
+                    InputKind::SettingsStart => self.save_settings_start_folder(cx),
+                    InputKind::Address => self.commit_address_edit(cx),
+                    InputKind::Search => {}
+                }
+                return true;
+            }
+            _ => {}
+        }
+
+        if control {
+            match key.to_ascii_lowercase().as_str() {
+                "a" | "l" if kind == InputKind::Address || key.eq_ignore_ascii_case("a") => {
+                    if let Some(state) = self.input_state_mut(kind) {
+                        state.select_all();
+                    }
+                    cx.notify();
+                    return true;
+                }
+                "c" => {
+                    let copy = self.input_state(kind).and_then(|state| {
+                        state
+                            .selected_text()
+                            .map(str::to_string)
+                            .or_else(|| match kind {
+                                InputKind::Address | InputKind::SettingsStart => {
+                                    Some(state.text.clone())
+                                }
+                                _ => None,
+                            })
+                            .filter(|text| !text.is_empty())
+                    });
+                    if let Some(copy) = copy {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy));
+                        if kind == InputKind::Address {
+                            self.status_text = SharedString::from("Address copied");
+                            cx.notify();
+                        }
+                    }
+                    return true;
+                }
+                "x" => {
+                    let cut = self
+                        .input_state_mut(kind)
+                        .and_then(|state| state.cut_selection());
+                    if let Some(cut) = cut {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(cut));
+                        match kind {
+                            InputKind::Address => {
+                                self.status_text = SharedString::from("Address cut");
+                            }
+                            InputKind::SettingsStart => {
+                                self.settings_error = None;
+                            }
+                            InputKind::Search => {
+                                self.update_search_results();
+                            }
+                            _ => {}
+                        }
+                        self.caret_visible = true;
+                        cx.notify();
+                    }
+                    return true;
+                }
+                "v" => {
+                    if let Some(raw) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        let pasted = sanitize_pasted_input(
+                            &raw,
+                            matches!(kind, InputKind::Address | InputKind::SettingsStart),
+                        );
+                        if !pasted.is_empty() {
+                            if let Some(state) = self.input_state_mut(kind) {
+                                state.insert_text(&pasted);
+                            }
+                            match kind {
+                                InputKind::SettingsStart => self.settings_error = None,
+                                InputKind::Search => self.update_search_results(),
+                                _ => {}
+                            }
+                            self.caret_visible = true;
+                            cx.notify();
+                        }
+                    }
+                    return true;
+                }
+                _ => {}
+            }
+        }
+
+        let handled = self
+            .input_state_mut(kind)
+            .is_some_and(|state| state.handle_edit_key(key, key_char, shift, control, alt));
+        if handled {
+            match kind {
+                InputKind::SettingsStart => self.settings_error = None,
+                InputKind::Search => self.update_search_results(),
+                _ => {}
+            }
+            self.caret_visible = true;
+            cx.notify();
+            true
+        } else {
+            // Consume plain keys while the input is focused; allow Ctrl/Alt
+            // shortcuts that the input did not handle to fall through.
+            !control && !alt
+        }
     }
 
     pub(crate) fn start_marquee(
@@ -40,17 +368,12 @@ impl FinderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self
-            .address_edit
-            .as_ref()
-            .is_some_and(|edit| edit.drag_anchor.is_some())
-        {
+        if let Some(kind) = self.active_input_drag_kind() {
             if event.pressed_button == Some(gpui::MouseButton::Left) {
                 let window_x = event.position.x / px(1.);
-                self.address_mouse_drag(window_x, window, cx);
-            } else if let Some(edit) = self.address_edit.as_mut() {
-                edit.drag_anchor = None;
-                cx.notify();
+                self.input_mouse_drag(kind, window_x, window, cx);
+            } else {
+                self.clear_input_drags(cx);
             }
             return;
         }
@@ -227,11 +550,8 @@ impl FinderView {
         if event.button != gpui::MouseButton::Left {
             return;
         }
-        if let Some(edit) = self.address_edit.as_mut() {
-            if edit.drag_anchor.take().is_some() {
-                cx.notify();
-                return;
-            }
+        if self.clear_input_drags(cx) {
+            return;
         }
         if let Some(drag) = self.window_drag.take() {
             // Snap actions resize/maximize the window. Run them from a task (after this
@@ -492,118 +812,108 @@ impl FinderView {
         cx: &mut Context<Self>,
     ) {
         let key = &event.keystroke.key;
+        let key_char = event.keystroke.key_char.as_deref();
         let modifiers = &event.keystroke.modifiers;
+        let control = modifiers.control;
+        let alt = modifiers.alt;
+        let shift = modifiers.shift;
 
         if self.compress_dialog.is_some() {
             return;
         }
 
-        if self.address_edit.is_some() {
-            let key_owned = key.clone();
-            let control = modifiers.control;
-            let alt = modifiers.alt;
-            let shift = modifiers.shift;
-            self.on_address_key(&key_owned, control, alt, shift, cx);
-            return;
-        }
-
-        // Rename input active
-        if self.rename_state.active {
-            if key == "enter" {
-                self.do_rename(cx);
-                return;
-            }
-            if key == "escape" {
-                self.rename_state = RenameState::default();
-                cx.notify();
-                return;
-            }
-            if handle_text_key(
-                &mut self.rename_state.new_name,
-                &mut self.rename_state.cursor,
-                key,
-                modifiers.control,
-                modifiers.alt,
-            ) {
-                cx.notify();
-                return;
-            }
-            return;
-        }
-
-        // Create input active
-        if self.create_input.is_some() {
-            if key == "enter" {
-                self.do_create(cx);
-                return;
-            }
-            if key == "escape" {
-                self.create_input = None;
-                cx.notify();
-                return;
-            }
-            if let Some(ref mut input) = self.create_input {
-                if handle_text_key(
-                    &mut input.name,
-                    &mut input.cursor,
+        if self.is_settings_tab() {
+            if self.settings_start_edit.is_some() {
+                self.handle_input_key(
+                    InputKind::SettingsStart,
                     key,
-                    modifiers.control,
-                    modifiers.alt,
-                ) {
-                    cx.notify();
+                    key_char,
+                    control,
+                    alt,
+                    shift,
+                    cx,
+                );
+                return;
+            }
+            if control {
+                let control_key = key.to_lowercase();
+                match control_key.as_str() {
+                    "t" => {
+                        self.new_tab(cx);
+                        return;
+                    }
+                    "w" => {
+                        self.close_tab(self.active_tab, cx);
+                        return;
+                    }
+                    _ => {}
+                }
+                if let Some(digit) = control_key.chars().next().and_then(|c| c.to_digit(10)) {
+                    let idx = (digit as usize).saturating_sub(1);
+                    if idx < self.tabs.len() {
+                        self.switch_tab(idx, cx);
+                        return;
+                    }
                 }
             }
+            if key == "escape" {
+                self.settings_error = None;
+                cx.notify();
+            }
             return;
         }
 
-        // Bulk rename input active
+        if self.rename_state.active {
+            self.handle_input_key(InputKind::Rename, key, key_char, control, alt, shift, cx);
+            return;
+        }
+
+        if self.create_input.is_some() {
+            self.handle_input_key(InputKind::Create, key, key_char, control, alt, shift, cx);
+            return;
+        }
+
         if self.bulk_rename.active {
-            if key == "enter" {
-                self.do_bulk_rename(cx);
-                return;
-            }
-            if key == "escape" {
-                self.bulk_rename.active = false;
-                cx.notify();
-                return;
-            }
-            if handle_text_key(
-                &mut self.bulk_rename.pattern,
-                &mut self.bulk_rename.cursor,
+            self.handle_input_key(
+                InputKind::BulkRename,
                 key,
-                modifiers.control,
-                modifiers.alt,
-            ) {
-                cx.notify();
-            }
+                key_char,
+                control,
+                alt,
+                shift,
+                cx,
+            );
             return;
         }
 
-        // Content search input active
         if self.content_search.active {
-            if key == "enter" {
-                self.do_content_search(cx);
-                return;
-            }
-            if key == "escape" {
-                self.content_search.active = false;
-                cx.notify();
-                return;
-            }
-            if handle_text_key(
-                &mut self.content_search.query,
-                &mut self.content_search.cursor,
+            self.handle_input_key(
+                InputKind::ContentSearch,
                 key,
-                modifiers.control,
-                modifiers.alt,
-            ) {
-                cx.notify();
-            }
+                key_char,
+                control,
+                alt,
+                shift,
+                cx,
+            );
             return;
+        }
+
+        if self.address_edit.is_some() {
+            self.handle_input_key(InputKind::Address, key, key_char, control, alt, shift, cx);
+            return;
+        }
+
+        if self.search_focused {
+            let handled =
+                self.handle_input_key(InputKind::Search, key, key_char, control, alt, shift, cx);
+            if handled || (!control && !alt) {
+                return;
+            }
         }
 
         // Ctrl shortcuts
-        if modifiers.control {
+        if control {
             let control_key = key.to_lowercase();
             match control_key.as_str() {
                 "c" => {
@@ -682,7 +992,7 @@ impl FinderView {
         }
 
         // Alt shortcuts
-        if modifiers.alt {
+        if alt {
             match key.as_str() {
                 "left" => {
                     self.go_back(cx);
@@ -747,7 +1057,7 @@ impl FinderView {
                 cx.notify();
             } else if self.preview_visible {
                 self.close_preview(cx);
-            } else if !self.search_input.is_empty() {
+            } else if !self.search_input.text.is_empty() {
                 self.clear_search();
                 self.search_focused = false;
                 cx.notify();
@@ -796,38 +1106,32 @@ impl FinderView {
             return;
         }
 
-        // Search input (scoped to the current directory listing)
-        if self.search_focused {
-            if handle_text_key(
-                &mut self.search_input,
-                &mut self.search_cursor,
-                key,
-                modifiers.control,
-                modifiers.alt,
-            ) {
-                self.search_cursor_visible = true;
-                self.update_search_results();
-                cx.notify();
-            }
-        } else if self.search_input.is_empty()
-            && !modifiers.control
-            && !modifiers.alt
+        // Type-to-search: focus the search bar on the first typed character.
+        if !self.search_focused
+            && self.search_input.text.is_empty()
+            && !control
+            && !alt
             && key != "space"
         {
-            // Type-to-search: focus the search bar on the first typed character.
-            let mut chars = key.chars();
-            if let (Some(ch), None) = (chars.next(), chars.next()) {
-                if !ch.is_control() && ch != ' ' {
-                    self.search_focused = true;
-                    self.search_cursor = 0;
-                    self.search_cursor_visible = true;
-                    if handle_text_key(
-                        &mut self.search_input,
-                        &mut self.search_cursor,
-                        key,
-                        false,
-                        false,
-                    ) {
+            let typed = key_char
+                .filter(|text| !text.is_empty())
+                .map(str::to_string)
+                .or_else(|| {
+                    let mut chars = key.chars();
+                    match (chars.next(), chars.next()) {
+                        (Some(ch), None) => Some(ch.to_string()),
+                        _ => None,
+                    }
+                });
+            if let Some(typed) = typed {
+                let mut chars = typed.chars();
+                if let (Some(ch), None) = (chars.next(), chars.next()) {
+                    if !ch.is_control() && ch != ' ' {
+                        self.search_focused = true;
+                        self.address_edit = None;
+                        self.search_input.reset(String::new());
+                        self.search_input.insert_text(&typed);
+                        self.caret_visible = true;
                         self.update_search_results();
                         cx.notify();
                     }
@@ -843,6 +1147,9 @@ impl FinderView {
         cx: &mut Context<Self>,
     ) {
         if !event.modifiers.control {
+            return;
+        }
+        if self.is_settings_tab() {
             return;
         }
 
@@ -954,6 +1261,9 @@ impl FinderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_settings_tab() {
+            return;
+        }
         // Los clics derechos sobre ítems los manejan las filas (y cortan la propagación).
         // El menú de archivos solo se abre dentro del área principal de listados
         // (entre la sidebar y el preview, debajo de la barra superior y arriba de la

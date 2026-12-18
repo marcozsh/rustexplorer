@@ -59,9 +59,7 @@ const X_ICON_FONT: &str = "Segoe Fluent Icons";
 
 pub(crate) struct FinderView {
     theme: ArchDarkTheme,
-    search_input: String,
-    search_cursor: usize,
-    search_cursor_visible: bool,
+    search_input: TextInputState,
     search_focused: bool,
     current_listing: Vec<rustexplorer_common::FileEntry>,
     cached_results: Vec<rustexplorer_common::FileEntry>,
@@ -86,6 +84,18 @@ pub(crate) struct FinderView {
     /// Grid column count from the last render (used to scroll a created item into view).
     last_grid_columns: usize,
 
+    // Appearance & settings
+    theme_preference: ThemePreference,
+    resolved_theme: ResolvedTheme,
+    /// Configured startup folder (`None` = current working directory).
+    start_folder_setting: Option<PathBuf>,
+    /// Inline editing state for the start-folder field on the Settings page.
+    settings_start_edit: Option<TextInputState>,
+    /// Validation message shown under the start-folder field.
+    settings_error: Option<String>,
+    /// Last non-settings location, used when opening a new tab from Settings.
+    last_browsing_location: Location,
+
     // Search
     last_search_query: String,
 
@@ -97,8 +107,10 @@ pub(crate) struct FinderView {
     operation_mode: OperationMode,
 
     // Address bar inline editing
-    address_edit: Option<AddressEditState>,
-    address_caret_visible: bool,
+    address_edit: Option<TextInputState>,
+
+    // Shared blink phase for every focused text input.
+    caret_visible: bool,
 
     // Rename
     rename_state: RenameState,
@@ -288,21 +300,31 @@ impl FinderView {
         let device_watcher = device_watcher();
         let settings = load_app_settings();
         let initial_view_mode = settings.view_mode.unwrap_or(ViewMode::Details);
+        let theme_preference = settings.theme;
+        let resolved_theme = resolve_theme(theme_preference);
+        let configured_start = settings.start_folder.as_ref().and_then(|path| {
+            let resolved = if path.is_absolute() {
+                path.clone()
+            } else {
+                current_path.join(path)
+            };
+            resolved.is_dir().then_some(Location::Fs(resolved))
+        });
+        let start_location = start_location.or(configured_start);
+        let initial_location = match start_location.clone() {
+            Some(location) => location,
+            None => Location::Fs(current_path),
+        };
 
         let mut view = Self {
-            theme: ArchDarkTheme::new(),
-            search_input: String::new(),
-            search_cursor: 0,
-            search_cursor_visible: true,
+            theme: palette_for_theme(resolved_theme),
+            search_input: TextInputState::new(String::new()),
             search_focused: false,
             current_listing: Vec::new(),
             cached_results: Vec::new(),
             status_text: SharedString::from("Listo"),
             focus_handle: cx.focus_handle(),
-            tabs: vec![match start_location {
-                Some(location) => Tab::new_location(location),
-                None => Tab::new(current_path),
-            }],
+            tabs: vec![Tab::new_location(initial_location.clone())],
             active_tab: 0,
             dual_pane: false,
             active_pane: ActivePane::Left,
@@ -313,12 +335,18 @@ impl FinderView {
             right_selected: HashSet::new(),
             view_mode: initial_view_mode,
             last_grid_columns: 1,
+            theme_preference,
+            resolved_theme,
+            start_folder_setting: settings.start_folder.clone(),
+            settings_start_edit: None,
+            settings_error: None,
+            last_browsing_location: initial_location,
             last_search_query: String::new(),
             context_menu: ContextMenuState::default(),
             sidebar_menu: SidebarMenuState::default(),
             operation_mode: OperationMode::None,
             address_edit: None,
-            address_caret_visible: true,
+            caret_visible: true,
             rename_state: RenameState::default(),
             create_input: None,
             favorites: Self::load_favorites().unwrap_or_else(Self::default_favorites),
@@ -399,32 +427,17 @@ impl FinderView {
             .detach();
         }
 
-        // Blink the search caret at a low frequency without continuous rendering.
+        // Blink the caret of whichever text input currently has focus.
         cx.spawn(async move |this, cx| loop {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(500))
                 .await;
             let updated = this.update(cx, |view, cx| {
-                if view.search_focused {
-                    view.search_cursor_visible = !view.search_cursor_visible;
+                if view.any_text_input_focused() {
+                    view.caret_visible = !view.caret_visible;
                     cx.notify();
-                }
-            });
-            if updated.is_err() {
-                break;
-            }
-        })
-        .detach();
-
-        // Blink the editable address bar caret at the same cadence.
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(500))
-                .await;
-            let updated = this.update(cx, |view, cx| {
-                if view.address_edit.is_some() {
-                    view.address_caret_visible = !view.address_caret_visible;
-                    cx.notify();
+                } else {
+                    view.caret_visible = true;
                 }
             });
             if updated.is_err() {
@@ -491,7 +504,33 @@ impl FinderView {
         })
         .detach();
 
+        // Follow Windows light/dark mode while the preference is "System".
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(2000))
+                .await;
+            let updated = this.update(cx, |view, cx| {
+                view.refresh_system_theme_if_needed(cx);
+            });
+            if updated.is_err() {
+                break;
+            }
+        })
+        .detach();
+
         view
+    }
+
+    pub(crate) fn refresh_system_theme_if_needed(&mut self, cx: &mut Context<Self>) {
+        if self.theme_preference != ThemePreference::System {
+            return;
+        }
+        let resolved = detect_system_theme();
+        if resolved != self.resolved_theme {
+            self.resolved_theme = resolved;
+            self.theme = palette_for_theme(resolved);
+            cx.notify();
+        }
     }
 
     fn active_fs_watch_dirs(&self) -> Vec<PathBuf> {
@@ -505,7 +544,7 @@ impl FinderView {
                     }
                 }
             }
-            Location::Fs(_) | Location::Shell { .. } => {}
+            Location::Fs(_) | Location::Shell { .. } | Location::Settings => {}
         }
         if self.dual_pane && self.right_path.is_dir() {
             dirs.push(self.right_path.clone());
@@ -564,7 +603,7 @@ impl FinderView {
     fn in_zip(&self) -> Option<(PathBuf, String)> {
         match &self.active_tab().location {
             Location::Zip { archive, inner_dir } => Some((archive.clone(), inner_dir.clone())),
-            Location::Fs(_) | Location::Shell { .. } => None,
+            Location::Fs(_) | Location::Shell { .. } | Location::Settings => None,
         }
     }
     pub(crate) fn in_shell(&self) -> bool {
@@ -597,7 +636,7 @@ impl FinderView {
                 .parent()
                 .map(|parent| parent.to_path_buf())
                 .unwrap_or_else(|| archive.clone()),
-            Location::Shell { .. } => PathBuf::new(),
+            Location::Shell { .. } | Location::Settings => PathBuf::new(),
         }
     }
     fn current_selected(&self) -> &HashSet<String> {

@@ -571,10 +571,8 @@ impl FinderView {
             );
         }
         self.current_listing = entries;
-        self.search_input = folder_name;
-        self.search_cursor = self.search_input.len();
-        self.search_cursor_visible = true;
-        self.last_search_query = self.search_input.clone();
+        self.search_input.reset(folder_name.clone());
+        self.last_search_query = folder_name;
         self.cached_results = self.search_current_listing();
         self.clear_thumbnail_cache();
         self.left_scroll
@@ -857,13 +855,12 @@ impl FinderView {
                 .find(|e| e.path == selected_path)
                 .map(|entry| (entry.path.clone(), entry.name.clone()));
             if let Some((entry_path, new_name)) = info {
-                let cursor = new_name.len();
                 self.rename_state = RenameState {
                     active: true,
                     target_path: entry_path,
-                    new_name,
-                    cursor,
+                    input: TextInputState::new(new_name),
                 };
+                self.caret_visible = true;
                 cx.notify();
             }
         }
@@ -907,9 +904,9 @@ impl FinderView {
     }
 
     pub(crate) fn do_rename(&mut self, cx: &mut Context<Self>) {
-        if self.rename_state.active && !self.rename_state.new_name.is_empty() {
+        if self.rename_state.active && !self.rename_state.input.text.is_empty() {
             let target_path = self.rename_state.target_path.clone();
-            let new_name = self.rename_state.new_name.clone();
+            let new_name = self.rename_state.input.text.clone();
             if let Some(entry) = self.shell_items.get(&target_path).cloned() {
                 self.rename_state = RenameState::default();
                 if new_name.trim().is_empty() || new_name.contains(['\\', '/']) {
@@ -947,7 +944,7 @@ impl FinderView {
             let Some(input) = self.create_input.take() else {
                 return;
             };
-            let name = input.name.trim().to_string();
+            let name = input.input.text.trim().to_string();
             if name.is_empty() {
                 cx.notify();
                 return;
@@ -990,8 +987,8 @@ impl FinderView {
             return;
         }
         if let Some(input) = self.create_input.take() {
-            if !input.name.is_empty() {
-                let path = self.active_directory_path().join(&input.name);
+            if !input.input.text.is_empty() {
+                let path = self.active_directory_path().join(&input.input.text);
                 let result = if input.is_dir {
                     ops::create_directory(&path)
                 } else {
@@ -999,7 +996,8 @@ impl FinderView {
                 };
                 match result {
                     Ok(_) => {
-                        self.status_text = SharedString::from(format!("Created {}", input.name));
+                        self.status_text =
+                            SharedString::from(format!("Created {}", input.input.text));
                         self.update_directory_listing();
                         if self.dual_pane {
                             self.update_right_listing();
@@ -1100,7 +1098,7 @@ impl FinderView {
         let files = self.get_selected_paths();
         match ops::bulk_rename(
             &files,
-            &self.bulk_rename.pattern,
+            &self.bulk_rename.input.text,
             &self.bulk_rename.replacement,
         ) {
             Ok(renamed) => {
@@ -1131,7 +1129,7 @@ impl FinderView {
             return;
         }
         let dir = self.active_directory_path();
-        let results = ops::search_content(&dir, &self.content_search.query, &[], 100);
+        let results = ops::search_content(&dir, &self.content_search.input.text, &[], 100);
         self.content_search.results = results
             .iter()
             .map(|p| p.to_string_lossy().to_string())

@@ -16,7 +16,7 @@ pub(crate) fn dialog_button(
             theme.bg_tertiary
         })
         .text_color(if primary {
-            theme.text_primary
+            gpui::rgba(0xffffffff)
         } else {
             theme.text_secondary
         })
@@ -30,17 +30,230 @@ pub(crate) fn dialog_button(
         .on_click(listener)
 }
 
+fn input_caret(color: gpui::Rgba, opacity: f32, font_size: f32) -> gpui::AnyElement {
+    div()
+        .w(px(2.))
+        .h(px(font_size + 4.0))
+        .flex_shrink_0()
+        .rounded(px(1.))
+        .bg(color)
+        .opacity(opacity)
+        .into_any_element()
+}
+
+/// Shared single-line text input body: scrolling text, selection highlight,
+/// blinking caret, placeholder, and layout capture for click/drag hit-testing.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_text_input_content(
+    input: &TextInputState,
+    kind: InputKind,
+    focused: bool,
+    caret_visible: bool,
+    placeholder: &str,
+    text_color: gpui::Rgba,
+    placeholder_color: gpui::Rgba,
+    field_bg: gpui::Rgba,
+    fallback_width: f32,
+    theme: &ArchDarkTheme,
+    window: &Window,
+    cx: &mut Context<FinderView>,
+) -> gpui::Div {
+    let theme = *theme;
+    let font_size = kind.font_size();
+    let text = &input.text;
+    let len = text.len();
+    let cursor = clamp_char_boundary(text, input.cursor);
+    let selection = input.selection_range();
+    let layout = text_input_layout(window, text, font_size);
+    let total_width = layout.width / px(1.0);
+    let viewport_width = (*input.bounds.borrow())
+        .map(|bounds| bounds.size.width / px(1.0))
+        .filter(|width| *width > 2.0)
+        .unwrap_or_else(|| fallback_width.max(40.0));
+    if len == 0 {
+        input.scroll_offset.set(0.0);
+    } else {
+        let full_selection = selection == Some((0, len));
+        let margin = 14.0_f32;
+        let usable = (viewport_width - 8.0).max(20.0);
+        let max_offset = (total_width - usable).max(0.0);
+        let mut offset = input.scroll_offset.get();
+        if full_selection {
+            offset = 0.0;
+        } else {
+            let cursor_x = layout.x_for_index(cursor) / px(1.0);
+            if cursor_x < offset + margin {
+                offset = (cursor_x - margin).max(0.0);
+            } else if cursor_x > offset + usable - margin {
+                offset = cursor_x - usable + margin;
+            }
+            offset = offset.clamp(0.0, max_offset);
+        }
+        input.scroll_offset.set(offset);
+    }
+    let scroll_offset = input.scroll_offset.get();
+    let caret_opacity = if focused && caret_visible { 1.0 } else { 0.0 };
+    let caret_color = theme.accent;
+    let mut segments: Vec<gpui::AnyElement> = Vec::new();
+    if len == 0 {
+        if focused {
+            segments.push(input_caret(caret_color, caret_opacity, font_size));
+        }
+        if !placeholder.is_empty() {
+            segments.push(
+                div()
+                    .flex_shrink_0()
+                    .whitespace_nowrap()
+                    .text_color(placeholder_color)
+                    .child(placeholder.to_string())
+                    .into_any_element(),
+            );
+        }
+    } else {
+        let mut stops = vec![0usize, len];
+        if let Some((start, end)) = selection {
+            stops.push(start);
+            stops.push(end);
+        } else {
+            stops.push(cursor);
+        }
+        stops.retain(|&index| index <= len && text.is_char_boundary(index));
+        stops.sort_unstable();
+        stops.dedup();
+        let mut caret_drawn = false;
+        for pair in stops.windows(2) {
+            let (start, end) = (pair[0], pair[1]);
+            if focused && selection.is_none() && cursor == start && !caret_drawn {
+                segments.push(input_caret(caret_color, caret_opacity, font_size));
+                caret_drawn = true;
+            }
+            if end > start {
+                let is_selected = selection.is_some_and(|(s, e)| start >= s && end <= e);
+                let mut span = div()
+                    .flex_shrink_0()
+                    .whitespace_nowrap()
+                    .child(text[start..end].replace(' ', "\u{00A0}"));
+                if is_selected {
+                    span = span
+                        .bg(theme.accent)
+                        .text_color(gpui::white())
+                        .rounded(px(2.));
+                } else {
+                    span = span.text_color(text_color);
+                }
+                segments.push(span.into_any_element());
+            }
+        }
+        if focused && selection.is_none() && !caret_drawn && cursor == len {
+            segments.push(input_caret(caret_color, caret_opacity, font_size));
+        }
+    }
+    let clipped_left = scroll_offset > 0.5;
+    let clipped_right = len > 0 && total_width > scroll_offset + viewport_width - 1.0;
+    let bounds_slot = input.bounds.clone();
+    div()
+        .relative()
+        .flex()
+        .items_center()
+        .flex_1()
+        .min_w(px(0.))
+        .h_full()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .font_family(X_UI_FONT)
+        .text_size(px(font_size))
+        .cursor_text()
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                this.input_mouse_down(kind, event, window, cx);
+            }),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .flex_shrink_0()
+                .h_full()
+                .ml(px(-scroll_offset))
+                .children(segments),
+        )
+        .when(clipped_left, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .top(px(0.))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .px(px(2.))
+                    .bg(field_bg)
+                    .text_color(placeholder_color)
+                    .child("\u{2026}"),
+            )
+        })
+        .when(clipped_right, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .right(px(0.))
+                    .top(px(0.))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .px(px(2.))
+                    .bg(field_bg)
+                    .text_color(placeholder_color)
+                    .child("\u{2026}"),
+            )
+        })
+        .child(
+            gpui::canvas(
+                move |bounds, _window, _cx| {
+                    *bounds_slot.borrow_mut() = Some(bounds);
+                },
+                |_bounds, _state, _window, _cx| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h_full(),
+        )
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn dialog_overlay(
     title: &str,
-    display: String,
+    input: &TextInputState,
+    input_kind: InputKind,
+    placeholder: &str,
+    caret_visible: bool,
     ok_text: &str,
     cancel_text: &str,
     kind: DialogKind,
     theme: &ArchDarkTheme,
+    window: &Window,
     cx: &mut Context<FinderView>,
 ) -> gpui::AnyElement {
+    let theme = *theme;
     let ok_kind = kind;
     let cancel_kind = kind;
+    let field = render_text_input_content(
+        input,
+        input_kind,
+        true,
+        caret_visible,
+        placeholder,
+        theme.text_primary,
+        theme.chrome_text_dim,
+        theme.bg_primary,
+        280.0,
+        &theme,
+        window,
+        cx,
+    );
     div()
         .absolute()
         .top_0()
@@ -79,15 +292,17 @@ pub(crate) fn dialog_overlay(
                 )
                 .child(
                     div()
+                        .w_full()
+                        .h(px(32.))
                         .bg(theme.bg_primary)
                         .border_1()
-                        .border_color(theme.border)
+                        .border_color(theme.accent)
                         .rounded(px(4.))
-                        .px_2()
-                        .py_1()
-                        .text_sm()
-                        .text_color(theme.text_primary)
-                        .child(display),
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .overflow_hidden()
+                        .child(field),
                 )
                 .child(
                     div()
@@ -96,7 +311,7 @@ pub(crate) fn dialog_overlay(
                         .justify_end()
                         .child(dialog_button(
                             ok_text,
-                            theme,
+                            &theme,
                             true,
                             cx.listener(move |this, _: &gpui::ClickEvent, _, cx| match ok_kind {
                                 DialogKind::Rename => this.do_rename(cx),
@@ -106,7 +321,7 @@ pub(crate) fn dialog_overlay(
                         ))
                         .child(dialog_button(
                             cancel_text,
-                            theme,
+                            &theme,
                             false,
                             cx.listener(
                                 move |this, _: &gpui::ClickEvent, _, cx| match cancel_kind {
@@ -130,54 +345,13 @@ pub(crate) fn dialog_overlay(
         .into_any_element()
 }
 
-pub(crate) fn search_caret(theme: &ArchDarkTheme, visible: bool) -> gpui::Div {
-    div()
-        .w(px(2.))
-        .h(px(16.))
-        .rounded(px(1.))
-        .flex_shrink_0()
-        .bg(theme.accent)
-        .opacity(if visible { 1.0 } else { 0.0 })
-}
-
 // ─── Explorer-style top bar helpers ───────────────────────────
 
-pub(crate) fn x_top_bar_bg() -> gpui::Rgba {
-    gpui::rgb(0x202020)
-}
-pub(crate) fn x_tab_bar_bg() -> gpui::Rgba {
-    gpui::rgb(0x1b1b1b)
-}
-pub(crate) fn x_field_bg() -> gpui::Rgba {
-    gpui::rgb(0x2d2d2d)
-}
-pub(crate) fn x_field_hover() -> gpui::Rgba {
-    gpui::rgb(0x363636)
-}
-pub(crate) fn x_hover_bg() -> gpui::Rgba {
-    gpui::rgba(0xffffff12)
-}
-pub(crate) fn x_active_bg() -> gpui::Rgba {
-    gpui::rgba(0xffffff1f)
-}
-pub(crate) fn x_border_color() -> gpui::Rgba {
-    gpui::rgba(0xffffff1a)
-}
-pub(crate) fn x_text_color() -> gpui::Rgba {
-    gpui::rgb(0xf0f0f0)
-}
-pub(crate) fn x_text_dim() -> gpui::Rgba {
-    gpui::rgb(0xa6a6a6)
-}
-pub(crate) fn x_text_disabled() -> gpui::Rgba {
-    gpui::rgb(0x6b6b6b)
-}
-
-pub(crate) fn x_toolbar_sep() -> gpui::Div {
+pub(crate) fn x_toolbar_sep(theme: &ArchDarkTheme) -> gpui::Div {
     div()
         .w(px(1.))
         .h(px(20.))
-        .bg(x_border_color())
+        .bg(theme.chrome_border)
         .ml(px(5.))
         .mr(px(5.))
 }
@@ -188,6 +362,7 @@ pub(crate) fn x_caption_button(
     glyph: &'static str,
     close: bool,
     action: CaptionAction,
+    theme: &ArchDarkTheme,
     cx: &mut Context<FinderView>,
 ) -> gpui::Stateful<gpui::Div> {
     div()
@@ -200,12 +375,12 @@ pub(crate) fn x_caption_button(
         .justify_center()
         .font_family(X_ICON_FONT)
         .text_size(px(10.))
-        .text_color(x_text_color())
+        .text_color(theme.chrome_text)
         .cursor_pointer()
         .when(close, |this| {
             this.hover(|s| s.bg(gpui::rgb(0xc42b1c)).text_color(gpui::rgb(0xffffff)))
         })
-        .when(!close, |this| this.hover(|s| s.bg(x_hover_bg())))
+        .when(!close, |this| this.hover(|s| s.bg(theme.hover_bg)))
         .child(glyph)
         .on_click(cx.listener(move |_this, _: &gpui::ClickEvent, _, cx| {
             perform_caption_action(action);
@@ -223,11 +398,11 @@ pub(crate) fn x_icon_button(
     cx: &mut Context<FinderView>,
 ) -> gpui::Stateful<gpui::Div> {
     let color = if !enabled {
-        x_text_disabled()
+        theme.chrome_text_disabled
     } else if active {
         theme.accent
     } else {
-        x_text_color()
+        theme.chrome_text
     };
     div()
         .id(id)
@@ -238,7 +413,7 @@ pub(crate) fn x_icon_button(
         .items_center()
         .justify_center()
         .bg(if active {
-            x_active_bg()
+            theme.active_bg
         } else {
             gpui::rgba(0x00000000)
         })
@@ -246,7 +421,7 @@ pub(crate) fn x_icon_button(
         .text_size(px(16.))
         .text_color(color)
         .when(enabled, |this| {
-            this.hover(|s| s.bg(x_hover_bg())).cursor_pointer()
+            this.hover(|s| s.bg(theme.hover_bg)).cursor_pointer()
         })
         .child(glyph)
         .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
@@ -269,9 +444,9 @@ pub(crate) fn x_labeled_button(
     cx: &mut Context<FinderView>,
 ) -> gpui::Stateful<gpui::Div> {
     let text_color = if enabled {
-        x_text_color()
+        theme.chrome_text
     } else {
-        x_text_disabled()
+        theme.chrome_text_disabled
     };
     div()
         .id(id)
@@ -283,12 +458,12 @@ pub(crate) fn x_labeled_button(
         .justify_center()
         .gap(px(6.))
         .bg(if active {
-            x_active_bg()
+            theme.active_bg
         } else {
             gpui::rgba(0x00000000)
         })
         .when(enabled, |this| {
-            this.hover(|s| s.bg(x_hover_bg())).cursor_pointer()
+            this.hover(|s| s.bg(theme.hover_bg)).cursor_pointer()
         })
         .font_family(X_UI_FONT)
         .text_size(px(12.))
@@ -307,9 +482,9 @@ pub(crate) fn x_labeled_button(
                     .font_family(X_ICON_FONT)
                     .text_size(px(9.))
                     .text_color(if enabled {
-                        x_text_dim()
+                        theme.chrome_text_dim
                     } else {
-                        x_text_disabled()
+                        theme.chrome_text_disabled
                     })
                     .child(trailing),
             )
@@ -325,6 +500,7 @@ pub(crate) fn x_menu_item(
     glyph: &'static str,
     label: &'static str,
     action: ToolbarAction,
+    theme: &ArchDarkTheme,
     cx: &mut Context<FinderView>,
 ) -> gpui::Stateful<gpui::Div> {
     div()
@@ -340,14 +516,14 @@ pub(crate) fn x_menu_item(
         .gap(px(10.))
         .font_family(X_UI_FONT)
         .text_size(px(12.))
-        .text_color(x_text_color())
-        .hover(|s| s.bg(x_hover_bg()))
+        .text_color(theme.chrome_text)
+        .hover(|s| s.bg(theme.hover_bg))
         .cursor_pointer()
         .child(
             div()
                 .font_family(X_ICON_FONT)
                 .text_size(px(15.))
-                .text_color(x_text_color())
+                .text_color(theme.chrome_text)
                 .child(glyph),
         )
         .child(label)
@@ -379,9 +555,9 @@ pub(crate) fn x_option_menu_item(
         .text_color(if selected {
             theme.accent
         } else {
-            x_text_color()
+            theme.chrome_text
         })
-        .hover(|s| s.bg(x_hover_bg()))
+        .hover(|s| s.bg(theme.hover_bg))
         .cursor_pointer()
         .child(
             div()

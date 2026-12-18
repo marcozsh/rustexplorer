@@ -127,13 +127,12 @@ impl FinderView {
                         .find(|e| e.path == path)
                         .map(|entry| (entry.path.clone(), entry.name.clone()));
                     if let Some((entry_path, new_name)) = info {
-                        let cursor = new_name.len();
                         self.rename_state = RenameState {
                             active: true,
                             target_path: entry_path,
-                            new_name,
-                            cursor,
+                            input: TextInputState::new(new_name),
                         };
+                        self.caret_visible = true;
                     }
                 }
             }
@@ -144,9 +143,9 @@ impl FinderView {
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: true,
-                        name: String::new(),
-                        cursor: 0,
+                        input: TextInputState::default(),
                     });
+                    self.caret_visible = true;
                 }
             }
             ContextMenuAction::NewFile => {
@@ -159,9 +158,9 @@ impl FinderView {
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: false,
-                        name: String::new(),
-                        cursor: 0,
+                        input: TextInputState::default(),
                     });
+                    self.caret_visible = true;
                 }
             }
             ContextMenuAction::CopyPath => {
@@ -246,10 +245,10 @@ impl FinderView {
                 } else if !self.current_selected().is_empty() {
                     self.bulk_rename = BulkRenameState {
                         active: true,
-                        pattern: String::new(),
                         replacement: String::new(),
-                        cursor: 0,
+                        input: TextInputState::default(),
                     };
+                    self.caret_visible = true;
                 }
             }
             ContextMenuAction::SearchContent => {
@@ -262,10 +261,10 @@ impl FinderView {
                 } else {
                     self.content_search = ContentSearchState {
                         active: true,
-                        query: String::new(),
                         results: Vec::new(),
-                        cursor: 0,
+                        input: TextInputState::default(),
                     };
+                    self.caret_visible = true;
                 }
             }
         }

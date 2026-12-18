@@ -1,4 +1,6 @@
 use super::*;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 pub(crate) enum ThumbState {
     Loading,
     Ready(Arc<RenderImage>),
@@ -21,11 +23,43 @@ pub(crate) enum ViewMode {
     Grid,
 }
 
+/// User-selectable theme preference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ThemePreference {
+    Dark,
+    Light,
+    #[default]
+    System,
+}
+
+impl ThemePreference {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            ThemePreference::Dark => "Dark",
+            ThemePreference::Light => "Light",
+            ThemePreference::System => "System",
+        }
+    }
+}
+
+/// Concrete palette currently applied (after resolving `System`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ResolvedTheme {
+    Dark,
+    Light,
+}
+
 /// Persistent application preferences (`%LOCALAPPDATA%\RustExplorer\settings.json`).
 #[derive(Clone, Serialize, Deserialize, Default)]
 pub(crate) struct AppSettings {
     #[serde(default)]
     pub(crate) view_mode: Option<ViewMode>,
+    #[serde(default)]
+    pub(crate) theme: ThemePreference,
+    /// Folder opened on startup when no CLI path argument is provided.
+    #[serde(default)]
+    pub(crate) start_folder: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,6 +195,8 @@ pub(crate) enum Location {
     Shell {
         crumbs: Vec<ShellCrumb>,
     },
+    /// Built-in Settings page opened as a tab.
+    Settings,
 }
 
 impl Location {
@@ -188,6 +224,7 @@ impl Location {
                 .last()
                 .map(|crumb| crumb.title.clone())
                 .unwrap_or_else(|| "Portable device".to_string()),
+            Location::Settings => "Settings".to_string(),
         }
     }
 }
@@ -228,6 +265,7 @@ pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<String> {
                 parts.push(crumb.title.clone());
             }
         }
+        Location::Settings => {}
     }
     parts
 }
@@ -333,6 +371,7 @@ impl Tab {
                     false
                 }
             }
+            Location::Settings => false,
         }
     }
 
@@ -498,26 +537,60 @@ pub(crate) enum OperationMode {
 
 // ─── Rename / Create / Bulk Rename ───────────────────────────
 
-/// Inline editing state for the address bar (breadcrumb -> editable path).
+/// Reusable single-line text input state used by every editable field in the app.
+/// Clones share scroll/bounds handles so render snapshots and event handlers see
+/// the same viewport information.
 #[derive(Clone)]
-pub(crate) struct AddressEditState {
+pub(crate) struct TextInputState {
     pub(crate) text: String,
     pub(crate) cursor: usize,
-    /// Anchor of an extended selection; when it differs from `cursor` the
-    /// range in between is highlighted.
+    /// Anchor of an extended selection; when it differs from `cursor` the range
+    /// in between is highlighted.
     pub(crate) selection_anchor: Option<usize>,
     /// Mouse drag anchor while the left button stays pressed.
     pub(crate) drag_anchor: Option<usize>,
-    /// Horizontal scroll offset (px) of the editable text viewport.
-    pub(crate) scroll_offset: f32,
+    /// Horizontal scroll offset (px) shared between snapshots.
+    pub(crate) scroll_offset: Rc<Cell<f32>>,
+    /// Window-space bounds of the editable text viewport, updated at prepaint.
+    pub(crate) bounds: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
 }
 
-impl AddressEditState {
-    pub(crate) fn selection_range(&self) -> Option<(usize, usize)> {
-        let anchor = self.selection_anchor?;
-        let start = anchor.min(self.cursor);
-        let end = anchor.max(self.cursor);
-        (start < end).then_some((start, end))
+impl Default for TextInputState {
+    fn default() -> Self {
+        Self::new(String::new())
+    }
+}
+
+impl TextInputState {
+    pub(crate) fn new(text: impl Into<String>) -> Self {
+        let text = text.into();
+        let cursor = text.len();
+        Self {
+            text,
+            cursor,
+            selection_anchor: None,
+            drag_anchor: None,
+            scroll_offset: Rc::new(Cell::new(0.0)),
+            bounds: Rc::new(RefCell::new(None)),
+        }
+    }
+
+    pub(crate) fn selected_all(text: impl Into<String>) -> Self {
+        let mut state = Self::new(text);
+        state.select_all();
+        state
+    }
+
+    pub(crate) fn reset(&mut self, text: impl Into<String>) {
+        self.text = text.into();
+        self.cursor = self.text.len();
+        self.selection_anchor = None;
+        self.drag_anchor = None;
+        self.scroll_offset.set(0.0);
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.reset(String::new());
     }
 
     pub(crate) fn clamp(&mut self) {
@@ -530,12 +603,33 @@ impl AddressEditState {
             .map(|anchor| clamp_char_boundary(&self.text, anchor));
     }
 
+    pub(crate) fn selection_range(&self) -> Option<(usize, usize)> {
+        let anchor = self.selection_anchor?;
+        let a = clamp_char_boundary(&self.text, anchor);
+        let b = clamp_char_boundary(&self.text, self.cursor);
+        let (start, end) = if a <= b { (a, b) } else { (b, a) };
+        (start < end).then_some((start, end))
+    }
+
+    pub(crate) fn selected_text(&self) -> Option<&str> {
+        let (start, end) = self.selection_range()?;
+        Some(&self.text[start..end])
+    }
+
+    pub(crate) fn select_all(&mut self) {
+        self.clamp();
+        self.cursor = self.text.len();
+        self.selection_anchor = (!self.text.is_empty()).then_some(0);
+        self.drag_anchor = None;
+    }
+
     /// Remove the selected range, collapsing the caret to its start.
     pub(crate) fn delete_selection(&mut self) -> bool {
         if let Some((start, end)) = self.selection_range() {
             self.text.replace_range(start..end, "");
             self.cursor = start;
             self.selection_anchor = None;
+            self.drag_anchor = None;
             return true;
         }
         false
@@ -548,64 +642,436 @@ impl AddressEditState {
         self.text.insert_str(self.cursor, insert);
         self.cursor += insert.len();
         self.selection_anchor = None;
+        self.drag_anchor = None;
+    }
+
+    pub(crate) fn cut_selection(&mut self) -> Option<String> {
+        let selected = self.selected_text()?.to_string();
+        self.delete_selection();
+        Some(selected)
+    }
+
+    pub(crate) fn backspace(&mut self) -> bool {
+        self.clamp();
+        if self.delete_selection() {
+            return true;
+        }
+        if self.cursor > 0 {
+            let prev = prev_char_boundary(&self.text, self.cursor);
+            self.text.replace_range(prev..self.cursor, "");
+            self.cursor = prev;
+            self.selection_anchor = None;
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn delete_forward(&mut self) -> bool {
+        self.clamp();
+        if self.delete_selection() {
+            return true;
+        }
+        if self.cursor < self.text.len() {
+            let next = next_char_boundary(&self.text, self.cursor);
+            self.text.replace_range(self.cursor..next, "");
+            self.selection_anchor = None;
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn move_left(&mut self, shift: bool, control: bool) -> bool {
+        self.clamp();
+        if !shift {
+            if let Some((start, _)) = self.selection_range() {
+                self.cursor = start;
+                self.selection_anchor = None;
+                self.drag_anchor = None;
+                return true;
+            }
+        }
+        let old = self.cursor;
+        let next = if control {
+            address_word_left(&self.text, old)
+        } else {
+            prev_char_boundary(&self.text, old)
+        };
+        self.cursor = next;
+        self.selection_anchor = if shift {
+            Some(self.selection_anchor.unwrap_or(old))
+        } else {
+            None
+        };
+        self.drag_anchor = None;
+        next != old
+    }
+
+    pub(crate) fn move_right(&mut self, shift: bool, control: bool) -> bool {
+        self.clamp();
+        if !shift {
+            if let Some((_, end)) = self.selection_range() {
+                self.cursor = end;
+                self.selection_anchor = None;
+                self.drag_anchor = None;
+                return true;
+            }
+        }
+        let old = self.cursor;
+        let next = if control {
+            address_word_right(&self.text, old)
+        } else {
+            next_char_boundary(&self.text, old)
+        };
+        self.cursor = next;
+        self.selection_anchor = if shift {
+            Some(self.selection_anchor.unwrap_or(old))
+        } else {
+            None
+        };
+        self.drag_anchor = None;
+        next != old
+    }
+
+    pub(crate) fn move_home(&mut self, shift: bool) -> bool {
+        self.clamp();
+        let old = self.cursor;
+        let had_selection = self.selection_range().is_some();
+        self.cursor = 0;
+        self.selection_anchor = if shift {
+            Some(self.selection_anchor.unwrap_or(old))
+        } else {
+            None
+        };
+        self.drag_anchor = None;
+        old != 0 || (had_selection && !shift)
+    }
+
+    pub(crate) fn move_end(&mut self, shift: bool) -> bool {
+        self.clamp();
+        let old = self.cursor;
+        let had_selection = self.selection_range().is_some();
+        self.cursor = self.text.len();
+        self.selection_anchor = if shift {
+            Some(self.selection_anchor.unwrap_or(old))
+        } else {
+            None
+        };
+        self.drag_anchor = None;
+        old != self.text.len() || (had_selection && !shift)
+    }
+
+    /// Map a click into the editable area to a byte offset, setting the caret
+    /// and either clearing or extending the selection.
+    pub(crate) fn mouse_down_at(&mut self, index: usize, shift: bool, click_count: usize) {
+        self.clamp();
+        let index = clamp_char_boundary(&self.text, index);
+        if click_count >= 2 {
+            // Double click selects the word under the pointer (punctuation and
+            // path separators act as boundaries). Clicking a separator just
+            // places the caret.
+            let is_word = |ch: char| !ch.is_whitespace() && ch != '\\' && ch != '/';
+            let mut start = index;
+            while start > 0 {
+                let prev = prev_char_boundary(&self.text, start);
+                let Some(ch) = self.text[prev..start].chars().next() else {
+                    break;
+                };
+                if !is_word(ch) {
+                    break;
+                }
+                start = prev;
+            }
+            let mut end = index;
+            while end < self.text.len() {
+                let next = next_char_boundary(&self.text, end);
+                let Some(ch) = self.text[end..next].chars().next() else {
+                    break;
+                };
+                if !is_word(ch) {
+                    break;
+                }
+                end = next;
+            }
+            self.drag_anchor = None;
+            if start < end {
+                self.cursor = end;
+                self.selection_anchor = Some(start);
+            } else {
+                self.cursor = index;
+                self.selection_anchor = None;
+            }
+            return;
+        }
+        let old = self.cursor;
+        self.cursor = index;
+        if shift {
+            self.selection_anchor = Some(self.selection_anchor.unwrap_or(old));
+            self.drag_anchor = self.selection_anchor;
+        } else {
+            self.selection_anchor = None;
+            self.drag_anchor = Some(index);
+        }
+    }
+
+    pub(crate) fn mouse_drag_to(&mut self, index: usize) {
+        let Some(anchor) = self.drag_anchor else {
+            return;
+        };
+        self.clamp();
+        let index = clamp_char_boundary(&self.text, index);
+        self.cursor = index;
+        self.selection_anchor = (index != anchor).then_some(anchor);
+    }
+
+    /// Delete the word before the caret (Ctrl+Backspace). Returns true if anything changed.
+    pub(crate) fn delete_word_backward(&mut self) -> bool {
+        self.clamp();
+        let start = address_word_left(&self.text, self.cursor);
+        if start < self.cursor {
+            self.text.replace_range(start..self.cursor, "");
+            self.cursor = start;
+            self.selection_anchor = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Delete the word after the caret (Ctrl+Delete). Returns true if anything changed.
+    pub(crate) fn delete_word_forward(&mut self) -> bool {
+        self.clamp();
+        let end = address_word_right(&self.text, self.cursor);
+        if end > self.cursor {
+            self.text.replace_range(self.cursor..end, "");
+            self.selection_anchor = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn insert_at_cursor(&mut self, insert: &str) {
+        self.clamp();
+        self.delete_selection();
+        self.text.insert_str(self.cursor, insert);
+        self.cursor += insert.len();
+        self.selection_anchor = None;
+        self.drag_anchor = None;
+    }
+
+    /// Handle a single-line editing/navigation key without clipboard access.
+    /// Returns true when the key was recognized as an input key.
+    pub(crate) fn handle_edit_key(
+        &mut self,
+        key: &str,
+        key_char: Option<&str>,
+        shift: bool,
+        control: bool,
+        alt: bool,
+    ) -> bool {
+        self.clamp();
+        match key {
+            "left" => {
+                self.move_left(shift, control);
+                true
+            }
+            "right" => {
+                self.move_right(shift, control);
+                true
+            }
+            "home" => {
+                self.move_home(shift);
+                true
+            }
+            "end" => {
+                self.move_end(shift);
+                true
+            }
+            "backspace" => {
+                if self.delete_selection() {
+                    return true;
+                }
+                if control {
+                    self.delete_word_backward();
+                } else {
+                    self.backspace();
+                }
+                true
+            }
+            "delete" => {
+                if self.delete_selection() {
+                    return true;
+                }
+                if control {
+                    self.delete_word_forward();
+                } else {
+                    self.delete_forward();
+                }
+                true
+            }
+            "space" if !control && !alt => {
+                self.insert_at_cursor(" ");
+                true
+            }
+            "up" | "down" | "pageup" | "pagedown" | "tab" => true,
+            _ => {
+                if !control && !alt {
+                    if let Some(key_char) = key_char {
+                        if !key_char.is_empty() && !key_char.chars().any(|ch| ch.is_control()) {
+                            self.insert_at_cursor(key_char);
+                            return true;
+                        }
+                    }
+                    let mut chars = key.chars();
+                    if let (Some(ch), None) = (chars.next(), chars.next()) {
+                        if !ch.is_control() {
+                            let mut buf = [0u8; 4];
+                            self.insert_at_cursor(ch.encode_utf8(&mut buf));
+                            return true;
+                        }
+                    }
+                } else if control && alt {
+                    // AltGr arrives as Ctrl+Alt on Windows; allow printable key_char.
+                    if let Some(key_char) = key_char {
+                        if !key_char.is_empty() && !key_char.chars().any(|ch| ch.is_control()) {
+                            self.insert_at_cursor(key_char);
+                            return true;
+                        }
+                    }
+                }
+                false
+            }
+        }
+    }
+
+    /// Hit-test a window x coordinate against the last painted text viewport.
+    pub(crate) fn index_for_window_x(
+        &self,
+        window: &Window,
+        window_x: f32,
+        font_size: f32,
+    ) -> usize {
+        if self.text.is_empty() {
+            return 0;
+        }
+        let layout = text_input_layout(window, &self.text, font_size);
+        let (left, width) = match *self.bounds.borrow() {
+            Some(bounds) => (
+                bounds.origin.x / px(1.0),
+                (bounds.size.width / px(1.0)).max(1.0),
+            ),
+            None => (0.0, 320.0),
+        };
+        let local_x = (window_x - left).clamp(0.0, width) + self.scroll_offset.get();
+        clamp_char_boundary(
+            &self.text,
+            layout.closest_index_for_x(px(local_x)).min(self.text.len()),
+        )
+    }
+
+    /// Like `index_for_window_x`, but dragging past either edge selects to the
+    /// start or end of the whole value.
+    pub(crate) fn drag_index_for_window_x(
+        &self,
+        window: &Window,
+        window_x: f32,
+        font_size: f32,
+    ) -> usize {
+        if let Some(bounds) = *self.bounds.borrow() {
+            let left = bounds.origin.x / px(1.0);
+            let right = left + bounds.size.width / px(1.0);
+            if window_x <= left - 4.0 {
+                return 0;
+            }
+            if window_x >= right + 4.0 {
+                return self.text.len();
+            }
+        }
+        self.index_for_window_x(window, window_x, font_size)
+    }
+}
+
+/// Identifies one of the app's standard text inputs for shared key/mouse/rendering logic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InputKind {
+    Rename,
+    Create,
+    BulkRename,
+    ContentSearch,
+    SettingsStart,
+    Address,
+    Search,
+}
+
+pub(crate) const INPUT_KINDS: [InputKind; 7] = [
+    InputKind::Rename,
+    InputKind::Create,
+    InputKind::BulkRename,
+    InputKind::ContentSearch,
+    InputKind::SettingsStart,
+    InputKind::Address,
+    InputKind::Search,
+];
+
+impl InputKind {
+    pub(crate) fn font_size(self) -> f32 {
+        match self {
+            InputKind::Address | InputKind::Search => 12.0,
+            InputKind::Rename
+            | InputKind::Create
+            | InputKind::BulkRename
+            | InputKind::ContentSearch
+            | InputKind::SettingsStart => 14.0,
+        }
     }
 }
 
 pub(crate) struct RenameState {
     pub(crate) active: bool,
     pub(crate) target_path: String,
-    pub(crate) new_name: String,
-    pub(crate) cursor: usize,
+    pub(crate) input: TextInputState,
 }
 impl Default for RenameState {
     fn default() -> Self {
         Self {
             active: false,
             target_path: String::new(),
-            new_name: String::new(),
-            cursor: 0,
+            input: TextInputState::default(),
         }
     }
 }
 
 pub(crate) struct CreateInput {
     pub(crate) is_dir: bool,
-    pub(crate) name: String,
-    pub(crate) cursor: usize,
+    pub(crate) input: TextInputState,
 }
 
 pub(crate) struct BulkRenameState {
     pub(crate) active: bool,
-    pub(crate) pattern: String,
     pub(crate) replacement: String,
-    pub(crate) cursor: usize,
+    pub(crate) input: TextInputState,
 }
 impl Default for BulkRenameState {
     fn default() -> Self {
         Self {
             active: false,
-            pattern: String::new(),
             replacement: String::new(),
-            cursor: 0,
+            input: TextInputState::default(),
         }
     }
 }
 
-// ─── Content Search ───────────────────────────────────────────
-
 pub(crate) struct ContentSearchState {
     pub(crate) active: bool,
-    pub(crate) query: String,
     pub(crate) results: Vec<String>,
-    pub(crate) cursor: usize,
+    pub(crate) input: TextInputState,
 }
 impl Default for ContentSearchState {
     fn default() -> Self {
         Self {
             active: false,
-            query: String::new(),
             results: Vec::new(),
-            cursor: 0,
+            input: TextInputState::default(),
         }
     }
 }
@@ -618,27 +1084,19 @@ pub(crate) enum DialogKind {
 }
 
 #[cfg(test)]
-mod address_edit_tests {
+mod text_input_tests {
     use super::*;
 
     #[test]
-    fn address_edit_selection_and_insert() {
-        let mut state = AddressEditState {
-            text: "C:\\Users\\Test".to_string(),
-            cursor: "C:\\Users\\Test".len(),
-            selection_anchor: Some(0),
-            drag_anchor: None,
-            scroll_offset: 0.0,
-        };
+    fn text_input_selection_and_editing() {
+        let mut state = TextInputState::selected_all("C:\\Users\\Test");
         assert_eq!(state.selection_range(), Some((0, state.text.len())));
         state.insert_text("D:\\");
         assert_eq!(state.text, "D:\\");
         assert_eq!(state.cursor, 3);
         assert_eq!(state.selection_anchor, None);
 
-        // Click places the caret inside, drag selects a range.
         state.cursor = 0;
-        state.selection_anchor = None;
         state.insert_text("ab");
         assert_eq!(state.text, "abD:\\");
         assert_eq!(state.cursor, 2);
@@ -648,5 +1106,63 @@ mod address_edit_tests {
         assert_eq!(state.text, "D:\\");
         assert_eq!(state.cursor, 0);
         assert_eq!(state.selection_range(), None);
+    }
+
+    #[test]
+    fn text_input_moves_with_selection() {
+        let mut state = TextInputState::new("alpha beta");
+        assert!(state.move_left(false, false));
+        assert_eq!(state.cursor, 9);
+        assert!(state.move_home(false));
+        assert_eq!(state.cursor, 0);
+        assert!(state.move_right(true, false));
+        state.move_right(true, false);
+        state.move_right(true, false);
+        state.move_right(true, false);
+        state.move_right(true, false);
+        assert_eq!(state.selected_text(), Some("alpha"));
+        state.insert_text("A");
+        assert_eq!(state.text, "A beta");
+        assert_eq!(state.cursor, 1);
+        state.move_end(false);
+        assert_eq!(state.cursor, state.text.len());
+        state.move_left(false, true);
+        assert_eq!(state.cursor, 2);
+    }
+
+    #[test]
+    fn text_input_double_click_selects_word() {
+        let mut state = TextInputState::new("C:\\Users\\Test");
+        let index = state.text.find("Users").unwrap() + 2;
+        state.mouse_down_at(index, false, 2);
+        assert_eq!(state.selected_text(), Some("Users"));
+    }
+
+    #[test]
+    fn text_input_edit_keys_shift_and_word_delete() {
+        let mut state = TextInputState::new("alpha beta");
+        // Home, then Shift+Right twice selects "al".
+        assert!(state.handle_edit_key("home", None, false, false, false));
+        assert_eq!(state.cursor, 0);
+        assert!(state.handle_edit_key("right", None, true, false, false));
+        assert!(state.handle_edit_key("right", None, true, false, false));
+        assert_eq!(state.selected_text(), Some("al"));
+        // Typing replaces the selection.
+        assert!(state.handle_edit_key("x", Some("x"), false, false, false));
+        assert_eq!(state.text, "xpha beta");
+        assert_eq!(state.cursor, 1);
+        // Ctrl+Right jumps over "pha", Ctrl+Delete removes " beta".
+        assert!(state.handle_edit_key("right", None, false, true, false));
+        assert_eq!(state.cursor, 4);
+        assert!(state.handle_edit_key("delete", None, false, true, false));
+        assert_eq!(state.text, "xpha");
+        // Ctrl+Backspace removes the remaining word.
+        assert!(state.handle_edit_key("backspace", None, false, true, false));
+        assert_eq!(state.text, "");
+        assert_eq!(state.cursor, 0);
+        // Space and Delete are recognized input keys even at the end.
+        assert!(state.handle_edit_key("space", None, false, false, false));
+        assert!(state.handle_edit_key("delete", None, false, false, false));
+        assert_eq!(state.text, " ");
     }
 }

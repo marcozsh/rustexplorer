@@ -41,7 +41,8 @@ RustExplorer é uma alternativa rápida e nativa ao Explorador de Arquivos do Wi
 - **Painel duplo nativo** — dois painéis independentes (`Ctrl+D`) com navegação e seleção próprias. Copie, mova e arraste arquivos entre pastas sem abrir uma segunda janela.
 - **Compress integrado** — ZIP é integrado; 7Z, RAR, TAR e TAR.GZ ficam disponíveis quando a ferramenta correspondente está instalada. Um popup modal mostra o progresso e ferramentas externas rodam sem janelas de console.
 - **Celulares e USB** — detecta celulares e armazenamento MTP ao conectar e os navega dentro do app: visualizar, copiar, mover, renomear, excluir, criar pastas e arrastar e soltar entre PC e celular.
-- **Quick Look com Espaço** — painel de visualização redimensionável para imagens, PDFs paginados, texto, detalhes de pastas e metadados.
+- **Quick Look com Espaço** — painel de visualização redimensionável para imagens, pôsteres de vídeos, PDFs paginados, texto, detalhes de pastas e metadados.
+- **Miniaturas de vídeo** — carrega um quadro de pôster para vídeos pelo Windows Shell e sobrepõe o ícone do reprodutor associado no canto, com moldura de filme estilo Explorador na grade e a mesma visualização no Quick Look.
 - **Navegação e organização** — abas, histórico, barra de endereço editável, busca difusa com filtros `ext:`, `size:` e `type:`, busca de conteúdo, tags coloridas, renomeação em massa, nomes únicos ao copiar e desfazer/refazer básico.
 - **Arrastar e soltar completo** — dentro do app, entre painéis, sobre favoritos da barra lateral, de e para outros aplicativos com OLE nativo e entre PC e celular.
 - **Interface GPU nativa** — janela sem moldura no GPUI com fontes e ícones do Windows 11, temas **Light / Dark / System**, visualizações Details e Large icons, zoom com `Ctrl+roda` e aba Settings para tema e pasta inicial.
@@ -92,10 +93,10 @@ Abra um segundo painel com `Ctrl+D`. Cada lado tem suas próprias abas, históri
 Unidades conectadas aparecem automaticamente com barras de capacidade. Celulares MTP aparecem como dispositivos portáteis e podem ser navegados, pesquisados, visualizados e modificados dentro do RustExplorer: criar pastas, renomear, excluir, copiar/recortar/colar e arrastar e soltar nos dois sentidos entre PC e celular.
 
 ### Quick Look e visualização
-Pressione `Espaço` ou `Ctrl+P` para mostrar ou ocultar o painel de visualização. Ele suporta imagens, PDFs paginados, texto, diretórios, informações binárias e erros, atualiza com a seleção e pode ser redimensionado arrastando a borda.
+Pressione `Espaço` ou `Ctrl+P` para mostrar ou ocultar o painel de visualização. Ele suporta imagens, pôsteres de vídeos (com o ícone do reprodutor), PDFs paginados, texto, diretórios, informações binárias e erros, atualiza com a seleção e pode ser redimensionado arrastando a borda.
 
 ### Navegação, busca e organização
-- Abas com abertura/fechamento por clique do meio, histórico voltar/avançar/acima e barra de endereço editável (`Ctrl+L` ou `Alt+D`).
+- Abas com abertura/fechamento por clique do meio, histórico voltar/avançar/acima e barra de endereço com migalhas clicáveis: clique em qualquer segmento anterior para navegar; clique no segmento atual, na área vazia ou pressione `Ctrl+L`/`Alt+D` para editar o caminho completo como input.
 - Busca na pasta atual com correspondência difusa e filtros: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Busca de conteúdo, renomeação em massa, tags coloridas e nomes únicos `nome - Copy.ext` ao copiar na mesma pasta.
 - Ordenação por nome, tipo, data de modificação ou tamanho, crescente ou decrescente.
@@ -195,7 +196,7 @@ O RustExplorer guarda seus dados em `%LOCALAPPDATA%\RustExplorer` (independente 
 | Atalho | Ação |
 | --- | --- |
 | **Navegação** | |
-| `Ctrl+L` / `Alt+D` | Editar a barra de endereço; o primeiro clique seleciona todo o caminho |
+| `Ctrl+L` / `Alt+D` | Editar a barra de endereço (seleciona todo o caminho); clicar em migalhas anteriores navega |
 | Clicar / arrastar na barra de endereço | Posicionar o cursor / selecionar um trecho |
 | `Shift+clique`, `Shift+setas`, `Shift+Home/End` | Estender a seleção |
 | `Ctrl+←` / `Ctrl+→` | Pular por palavras em campos de texto |

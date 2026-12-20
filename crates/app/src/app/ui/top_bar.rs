@@ -259,7 +259,7 @@ impl FinderView {
             Location::Shell { crumbs } => crumbs.len() > 1,
             Location::Settings | Location::RecycleBin => false,
         };
-        let breadcrumb_parts = build_breadcrumbs(&self.current_location());
+        let breadcrumb_parts = build_breadcrumb_parts(&self.current_location());
 
         div()
             .flex()
@@ -388,9 +388,10 @@ impl FinderView {
                             })
                             .when(!address_editing, |this| {
                                 this.children(breadcrumb_parts.iter().enumerate().map(
-                                    |(i, name)| {
+                                    |(i, part)| {
                                         let is_last = i == breadcrumb_parts.len() - 1;
-                                        let name_clone = name.clone();
+                                        let label = part.label.clone();
+                                        let target = part.target.clone();
                                         div()
                                             .flex_shrink_0()
                                             .flex()
@@ -409,7 +410,30 @@ impl FinderView {
                                                     } else {
                                                         theme.chrome_text_dim
                                                     })
-                                                    .child(name_clone),
+                                                    .hover(|s| s.bg(theme.hover_bg))
+                                                    .when(is_last, |this| this.cursor_text())
+                                                    .when(!is_last, |this| this.cursor_pointer())
+                                                    .on_mouse_down(
+                                                        gpui::MouseButton::Left,
+                                                        cx.listener(
+                                                            move |this,
+                                                                  _: &gpui::MouseDownEvent,
+                                                                  window,
+                                                                  cx| {
+                                                                window.focus(&this.focus_handle);
+                                                                cx.stop_propagation();
+                                                                if is_last {
+                                                                    this.begin_address_edit(cx);
+                                                                } else {
+                                                                    this.navigate_to_location(
+                                                                        target.clone(),
+                                                                        cx,
+                                                                    );
+                                                                }
+                                                            },
+                                                        ),
+                                                    )
+                                                    .child(label),
                                             )
                                             .when(!is_last, |this| {
                                                 this.child(

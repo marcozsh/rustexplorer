@@ -41,7 +41,8 @@ RustExplorer is a fast, native alternative to Windows Explorer for people who wa
 - **Native dual pane** — two independent panes (`Ctrl+D`) with their own navigation and selection. Copy, move, and drag files between folders without opening a second window.
 - **Built-in Compress** — ZIP is integrated; 7Z, RAR, TAR, and TAR.GZ are available when the corresponding tool is installed. A modal progress popup shows progress and external tools run without console windows.
 - **Phones and USB** — detects phones and MTP storage as they are connected and browses them inside the app: preview, copy, move, rename, delete, create folders, and drag and drop between PC and phone.
-- **Quick Look with Space** — resizeable preview panel for images, paginated PDFs, text, folder details, and file metadata.
+- **Quick Look with Space** — resizeable preview panel for images, video poster frames, paginated PDFs, text, folder details, and file metadata.
+- **Video thumbnails** — loads a poster frame for video files through the Windows Shell and overlays the associated player icon in the corner, with Explorer-style filmstrip frames in the grid and the same preview in Quick Look.
 - **Navigation and organization** — tabs, history, editable address bar, fuzzy search with `ext:`, `size:`, and `type:` filters, content search, color tags, bulk rename, unique copy names, and basic undo/redo.
 - **Full drag & drop** — inside the app, between panes, onto sidebar favorites, to and from other applications through native OLE drag & drop, and between PC and phone.
 - **Native GPU interface** — frameless window on GPUI with Windows 11 fonts and icons, **Light / Dark / System** themes, Details and Large icons views, `Ctrl+wheel` zoom, and a Settings tab for theme and start folder.
@@ -92,10 +93,10 @@ Open a second pane with `Ctrl+D`. Each side has its own tabs, history, breadcrum
 Connected drives appear automatically with capacity bars. MTP phones appear as portable devices and can be browsed, searched, previewed, and modified inside RustExplorer: create folders, rename, delete, copy/cut/paste, and drag and drop in both directions between PC and phone.
 
 ### Quick Look and preview
-Press `Space` or `Ctrl+P` to toggle the preview panel. It supports images, paginated PDFs, text, directories, binary information, and errors, updates with the selection, and can be resized by dragging its edge.
+Press `Space` or `Ctrl+P` to toggle the preview panel. It supports images, video poster frames (with the player icon), paginated PDFs, text, directories, binary information, and errors, updates with the selection, and can be resized by dragging its edge.
 
 ### Navigation, search, and organization
-- Tabs with middle-click open/close, history back/forward/up, and an editable address bar (`Ctrl+L` or `Alt+D`).
+- Tabs with middle-click open/close, history back/forward/up, and a clickable address-bar breadcrumb: click any ancestor segment to navigate; click the current segment, empty space, or press `Ctrl+L`/`Alt+D` to edit the full path as an input.
 - Search the current folder with fuzzy matching and filters: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Content search, bulk rename, color tags, and unique `name - Copy.ext` names when copying in the same folder.
 - Sort by Name, Type, Modified date, or Size, ascending or descending.
@@ -195,7 +196,7 @@ RustExplorer keeps its data in `%LOCALAPPDATA%\RustExplorer` (independent of the
 | Shortcut | Action |
 | --- | --- |
 | **Navigation** | |
-| `Ctrl+L` / `Alt+D` | Edit the address bar; the first click selects the full path |
+| `Ctrl+L` / `Alt+D` | Edit the address bar (selects full path); clicking earlier breadcrumbs navigates |
 | Click / drag in the address bar | Place the caret / select a range |
 | `Shift+click`, `Shift+arrows`, `Shift+Home/End` | Extend selection |
 | `Ctrl+←` / `Ctrl+→` | Jump by words in text fields |

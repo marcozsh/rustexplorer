@@ -41,7 +41,8 @@ RustExplorer ist eine schnelle, native Alternative zum Windows-Explorer für all
 - **Nativer Doppelbereich** — zwei unabhängige Bereiche (`Ctrl+D`) mit eigener Navigation und Auswahl. Dateien zwischen Ordnern kopieren, verschieben und ziehen, ohne ein zweites Fenster zu öffnen.
 - **Integriertes Compress** — ZIP ist integriert; 7Z, RAR, TAR und TAR.GZ stehen zur Verfügung, wenn das jeweilige Werkzeug installiert ist. Ein modaler Fortschrittsdialog zeigt den Fortschritt, externe Werkzeuge laufen ohne Konsolenfenster.
 - **Telefone und USB** — erkennt Telefone und MTP-Speicher beim Anschließen und durchsucht sie in der App: Vorschau, Kopieren, Verschieben, Umbenennen, Löschen, Ordner erstellen sowie Drag & Drop zwischen PC und Telefon.
-- **Quick Look mit Leertaste** — größenverstellbares Vorschaufenster für Bilder, paginierte PDFs, Text, Ordnerdetails und Dateimetadaten.
+- **Quick Look mit Leertaste** — größenverstellbares Vorschaufenster für Bilder, Video-Posterframes, paginierte PDFs, Text, Ordnerdetails und Dateimetadaten.
+- **Video-Miniaturansichten** — lädt ein Posterframe für Videos über die Windows-Shell und legt das Symbol der zugeordneten App in die Ecke, mit Filmstreifenrahmen im Explorer-Stil im Raster und derselben Vorschau in Quick Look.
 - **Navigation und Organisation** — Tabs, Verlauf, editierbare Adressleiste, unscharfe Suche mit Filtern `ext:`, `size:` und `type:`, Inhaltssuche, Farb-Tags, Massenumbenennung, eindeutige Kopiernamen und einfache Rückgängig/Wiederholen-Funktion.
 - **Vollständiges Drag & Drop** — innerhalb der App, zwischen Bereichen, auf Seitenleisten-Favoriten, zu und von anderen Anwendungen über natives OLE-Drag & Drop sowie zwischen PC und Telefon.
 - **Native GPU-Oberfläche** — rahmenloses Fenster auf GPUI mit Windows-11-Schriften und -Symbolen, **Light / Dark / System**-Themes, Details- und Large-icons-Ansichten, `Ctrl+Mausrad`-Zoom und ein Settings-Tab für Theme und Startordner.
@@ -92,10 +93,10 @@ Nur sichtbare Zeilen werden gerendert. RustExplorer liest Ordner direkt von der 
 Verbundene Laufwerke erscheinen automatisch mit Kapazitätsbalken. MTP-Telefone erscheinen als portable Geräte und können in RustExplorer durchsucht, in der Vorschau betrachtet und bearbeitet werden: Ordner erstellen, umbenennen, löschen, kopieren/ausschneiden/einfügen und Drag & Drop in beide Richtungen zwischen PC und Telefon.
 
 ### Quick Look und Vorschau
-Drücke `Leertaste` oder `Ctrl+P`, um das Vorschaufenster ein-/auszublenden. Es unterstützt Bilder, paginierte PDFs, Text, Ordner, Binärinformationen und Fehler, aktualisiert sich mit der Auswahl und lässt sich am Rand ziehen.
+Drücke `Leertaste` oder `Ctrl+P`, um das Vorschaufenster ein-/auszublenden. Es unterstützt Bilder, Video-Posterframes (mit dem Player-Symbol), paginierte PDFs, Text, Ordner, Binärinformationen und Fehler, aktualisiert sich mit der Auswahl und lässt sich am Rand ziehen.
 
 ### Navigation, Suche und Organisation
-- Tabs mit Öffnen/Schließen per mittlerer Maustaste, Verlauf zurück/vorwärts/übergeordnet und editierbare Adressleiste (`Ctrl+L` oder `Alt+D`).
+- Tabs mit Öffnen/Schließen per mittlerer Maustaste, Verlauf zurück/vorwärts/übergeordnet und klickbarer Adressleisten-Brotkrümel: Klicke auf ein übergeordnetes Segment, um dorthin zu navigieren; klicke auf das aktuelle Segment, leeren Bereich oder `Ctrl+L`/`Alt+D`, um den gesamten Pfad als Eingabefeld zu bearbeiten.
 - Suche im aktuellen Ordner mit unscharfer Übereinstimmung und Filtern: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Inhaltssuche, Massenumbenennung, Farb-Tags und eindeutige Namen `name - Copy.ext` beim Kopieren im selben Ordner.
 - Sortierung nach Name, Typ, Änderungsdatum oder Größe, auf- oder absteigend.
@@ -195,7 +196,7 @@ RustExplorer speichert seine Daten in `%LOCALAPPDATA%\RustExplorer` (unabhängig
 | Kürzel | Aktion |
 | --- | --- |
 | **Navigation** | |
-| `Ctrl+L` / `Alt+D` | Adressleiste bearbeiten; der erste Klick markiert den gesamten Pfad |
+| `Ctrl+L` / `Alt+D` | Adressleiste bearbeiten (markiert den gesamten Pfad); Klick auf vorherige Segmente navigiert |
 | Klick / Ziehen in der Adressleiste | Cursor setzen / Bereich auswählen |
 | `Shift+Klick`, `Shift+Pfeile`, `Shift+Home/End` | Auswahl erweitern |
 | `Ctrl+←` / `Ctrl+→` | Wortweise in Textfeldern springen |

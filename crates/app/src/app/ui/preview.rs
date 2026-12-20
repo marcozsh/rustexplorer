@@ -4,6 +4,7 @@ use super::widgets::*;
 pub(crate) fn build_preview_body(
     preview_content: Option<&PreviewContent>,
     preview_image: &PreviewImageState,
+    preview_app_icon: Option<&Arc<RenderImage>>,
     preview_path: Option<&str>,
     pdf_page: u32,
     pdf_page_count: u32,
@@ -116,6 +117,111 @@ pub(crate) fn build_preview_body(
                     )
                     .into_any_element()
             }
+            PreviewContent::Video { path } => {
+                let app_icon = preview_app_icon.cloned();
+                let image_element: gpui::AnyElement = match preview_image {
+                    PreviewImageState::Ready(image) => div()
+                        .relative()
+                        .w_full()
+                        .h(px(320.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(theme.bg_primary)
+                        .rounded(px(6.))
+                        .overflow_hidden()
+                        .child(
+                            img(image.clone())
+                                .size_full()
+                                .object_fit(ObjectFit::Contain),
+                        )
+                        .when_some(app_icon.clone(), |this, icon| {
+                            this.child(
+                                div()
+                                    .absolute()
+                                    .right(px(10.))
+                                    .bottom(px(10.))
+                                    .w(px(44.))
+                                    .h(px(44.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(img(icon).size_full().object_fit(ObjectFit::Contain)),
+                            )
+                        })
+                        .into_any_element(),
+                    PreviewImageState::Loading => div()
+                        .w_full()
+                        .h(px(220.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(theme.bg_primary)
+                        .rounded(px(6.))
+                        .child(
+                            div()
+                                .text_color(theme.text_secondary)
+                                .text_sm()
+                                .child(tr(Key::PreviewLoading)),
+                        )
+                        .into_any_element(),
+                    PreviewImageState::Failed | PreviewImageState::None => div()
+                        .w_full()
+                        .h(px(220.))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap_2()
+                        .bg(theme.bg_primary)
+                        .rounded(px(6.))
+                        .when_some(app_icon, |this, icon| {
+                            this.child(
+                                div()
+                                    .w(px(48.))
+                                    .h(px(48.))
+                                    .child(img(icon).size_full().object_fit(ObjectFit::Contain)),
+                            )
+                        })
+                        .child(
+                            div()
+                                .text_color(theme.text_secondary)
+                                .text_sm()
+                                .child(tr(Key::PreviewLoadFailed)),
+                        )
+                        .into_any_element(),
+                };
+                let file_name = std::path::Path::new(path)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path.clone());
+                div()
+                    .id("preview-content")
+                    .flex_1()
+                    .min_h(px(0.))
+                    .overflow_y_scroll()
+                    .p_4()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_3()
+                    .child(image_element)
+                    .child(
+                        div()
+                            .w_full()
+                            .text_color(theme.text_primary)
+                            .text_sm()
+                            .child(file_name),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .text_color(theme.text_secondary)
+                            .text_xs()
+                            .child(path.clone()),
+                    )
+                    .into_any_element()
+            }
             PreviewContent::Pdf { path } => {
                 let page_element: gpui::AnyElement = match preview_image {
                     PreviewImageState::Ready(image) => div()
@@ -180,46 +286,46 @@ pub(crate) fn build_preview_body(
                     .gap_3()
                     .child(page_element);
                 if pdf_page_count > 1 {
-                    body =
-                        body.child(
-                            div()
-                                .w_full()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap_2()
-                                .child(if pdf_page > 0 {
-                                    dialog_button(
-                                        tr(Key::PreviewPrevious),
-                                        theme,
-                                        false,
-                                        cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                                            let page = this.pdf_page.saturating_sub(1);
-                                            this.request_pdf_page(page, cx);
-                                        }),
-                                    )
-                                    .into_any_element()
-                                } else {
-                                    div().into_any_element()
-                                })
-                                .child(div().text_color(theme.text_primary).text_sm().child(
-                                    tf(Key::PreviewPageOf, &[&(pdf_page + 1).to_string(), &pdf_page_count.to_string()]),
-                                ))
-                                .child(if pdf_page + 1 < pdf_page_count {
-                                    dialog_button(
-                                        tr(Key::PreviewNext),
-                                        theme,
-                                        false,
-                                        cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                                            let page = this.pdf_page + 1;
-                                            this.request_pdf_page(page, cx);
-                                        }),
-                                    )
-                                    .into_any_element()
-                                } else {
-                                    div().into_any_element()
-                                }),
-                        );
+                    body = body.child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(if pdf_page > 0 {
+                                dialog_button(
+                                    tr(Key::PreviewPrevious),
+                                    theme,
+                                    false,
+                                    cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                                        let page = this.pdf_page.saturating_sub(1);
+                                        this.request_pdf_page(page, cx);
+                                    }),
+                                )
+                                .into_any_element()
+                            } else {
+                                div().into_any_element()
+                            })
+                            .child(div().text_color(theme.text_primary).text_sm().child(tf(
+                                Key::PreviewPageOf,
+                                &[&(pdf_page + 1).to_string(), &pdf_page_count.to_string()],
+                            )))
+                            .child(if pdf_page + 1 < pdf_page_count {
+                                dialog_button(
+                                    tr(Key::PreviewNext),
+                                    theme,
+                                    false,
+                                    cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                                        let page = this.pdf_page + 1;
+                                        this.request_pdf_page(page, cx);
+                                    }),
+                                )
+                                .into_any_element()
+                            } else {
+                                div().into_any_element()
+                            }),
+                    );
                 }
                 body.child(
                     div()
@@ -358,12 +464,25 @@ impl FinderView {
         if !self.preview_visible {
             return Vec::new();
         }
+        let preview_app_icon = match self.preview_content.as_ref() {
+            Some(PreviewContent::Video { path }) => {
+                let video_path = path.clone();
+                let ext = std::path::Path::new(&video_path)
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .unwrap_or("")
+                    .to_string();
+                self.ensure_icon(&video_path, false, &ext)
+            }
+            _ => None,
+        };
         let theme = &self.theme;
         let preview_width = self.preview_width;
         let preview_resizing = self.preview_resizing;
         let preview_body = build_preview_body(
             self.preview_content.as_ref(),
             &self.preview_image,
+            preview_app_icon.as_ref(),
             self.preview_path.as_deref(),
             self.pdf_page,
             self.pdf_page_count,

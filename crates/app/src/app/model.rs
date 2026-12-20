@@ -178,7 +178,7 @@ pub(crate) struct WindowDragState {
 
 // ─── Tab ──────────────────────────────────────────────────────
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ShellCrumb {
     pub(crate) title: String,
     /// Absolute shell parsing name for this folder.
@@ -187,7 +187,7 @@ pub(crate) struct ShellCrumb {
     pub(crate) pidl: Vec<u8>,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Location {
     Fs(PathBuf),
     Zip {
@@ -238,40 +238,83 @@ impl Location {
     }
 }
 
-pub(crate) fn build_breadcrumbs(location: &Location) -> Vec<String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BreadcrumbPart {
+    pub(crate) label: String,
+    pub(crate) target: Location,
+}
+
+fn fs_breadcrumb_parts(path: &std::path::Path) -> Vec<BreadcrumbPart> {
+    let mut parts = Vec::new();
+    let mut accumulated = PathBuf::new();
+    let mut previous_was_prefix = false;
+    for component in path.components() {
+        accumulated.push(component.as_os_str());
+        let is_root_after_prefix =
+            previous_was_prefix && matches!(component, std::path::Component::RootDir);
+        previous_was_prefix = matches!(component, std::path::Component::Prefix(_));
+        if is_root_after_prefix {
+            // e.g. "C:\": keep the drive crumb as the single root entry.
+            continue;
+        }
+        let target_path = if matches!(component, std::path::Component::Prefix(_)) {
+            let mut root = accumulated.clone();
+            root.push(std::path::MAIN_SEPARATOR.to_string());
+            root
+        } else {
+            accumulated.clone()
+        };
+        parts.push(BreadcrumbPart {
+            label: component.as_os_str().to_string_lossy().to_string(),
+            target: Location::Fs(target_path),
+        });
+    }
+    parts
+}
+
+/// Breadcrumb labels paired with the location each segment navigates to.
+pub(crate) fn build_breadcrumb_parts(location: &Location) -> Vec<BreadcrumbPart> {
     let mut parts = Vec::new();
     match location {
-        Location::Fs(path) => {
-            let mut prev_was_prefix = false;
-            for component in path.components() {
-                let is_root_after_prefix =
-                    prev_was_prefix && matches!(component, std::path::Component::RootDir);
-                prev_was_prefix = matches!(component, std::path::Component::Prefix(_));
-                if is_root_after_prefix {
-                    // e.g. "C:\": keep the drive crumb as the single root entry.
-                    continue;
-                }
-                parts.push(component.as_os_str().to_string_lossy().to_string());
-            }
-        }
+        Location::Fs(path) => parts = fs_breadcrumb_parts(path),
         Location::Zip { archive, inner_dir } => {
             if let Some(parent) = archive.parent() {
-                for component in parent.components() {
-                    parts.push(component.as_os_str().to_string_lossy().to_string());
-                }
+                parts = fs_breadcrumb_parts(parent);
             }
             let archive_name = archive
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_else(|| archive.to_string_lossy().to_string());
-            parts.push(archive_name);
+            parts.push(BreadcrumbPart {
+                label: archive_name,
+                target: Location::Zip {
+                    archive: archive.clone(),
+                    inner_dir: String::new(),
+                },
+            });
+            let mut accumulated_inner = String::new();
             for part in inner_dir.split('/').filter(|part| !part.is_empty()) {
-                parts.push(part.to_string());
+                if !accumulated_inner.is_empty() {
+                    accumulated_inner.push('/');
+                }
+                accumulated_inner.push_str(part);
+                parts.push(BreadcrumbPart {
+                    label: part.to_string(),
+                    target: Location::Zip {
+                        archive: archive.clone(),
+                        inner_dir: accumulated_inner.clone(),
+                    },
+                });
             }
         }
         Location::Shell { crumbs } => {
-            for crumb in crumbs {
-                parts.push(crumb.title.clone());
+            for (index, crumb) in crumbs.iter().enumerate() {
+                parts.push(BreadcrumbPart {
+                    label: crumb.title.clone(),
+                    target: Location::Shell {
+                        crumbs: crumbs[..=index].to_vec(),
+                    },
+                });
             }
         }
         Location::Settings | Location::RecycleBin => {}
@@ -1090,6 +1133,107 @@ pub(crate) enum DialogKind {
     Rename,
     Create,
     BulkRename,
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod breadcrumb_tests {
+    use super::*;
+
+    #[test]
+    fn filesystem_breadcrumbs_target_each_prefix() {
+        let location = Location::Fs(PathBuf::from("C:\\Users\\Maily\\Desktop"));
+        let parts = build_breadcrumb_parts(&location);
+        let labels: Vec<&str> = parts.iter().map(|part| part.label.as_str()).collect();
+        assert_eq!(labels, ["C:", "Users", "Maily", "Desktop"]);
+        assert_eq!(parts[0].target, Location::Fs(PathBuf::from("C:\\")));
+        assert_eq!(parts[1].target, Location::Fs(PathBuf::from("C:\\Users")));
+        assert_eq!(
+            parts[2].target,
+            Location::Fs(PathBuf::from("C:\\Users\\Maily"))
+        );
+        assert_eq!(parts[3].target, location);
+
+        let drive_root = build_breadcrumb_parts(&Location::Fs(PathBuf::from("C:\\")));
+        assert_eq!(drive_root.len(), 1);
+        assert_eq!(drive_root[0].label, "C:");
+        assert_eq!(drive_root[0].target, Location::Fs(PathBuf::from("C:\\")));
+    }
+
+    #[test]
+    fn zip_breadcrumbs_target_parent_archive_and_inner_folders() {
+        let archive = PathBuf::from("C:\\Users\\Maily\\Desktop\\archive.zip");
+        let location = Location::Zip {
+            archive: archive.clone(),
+            inner_dir: "docs/2026".to_string(),
+        };
+        let parts = build_breadcrumb_parts(&location);
+        let labels: Vec<&str> = parts.iter().map(|part| part.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "C:",
+                "Users",
+                "Maily",
+                "Desktop",
+                "archive.zip",
+                "docs",
+                "2026"
+            ]
+        );
+        assert_eq!(
+            parts[3].target,
+            Location::Fs(PathBuf::from("C:\\Users\\Maily\\Desktop"))
+        );
+        assert_eq!(
+            parts[4].target,
+            Location::Zip {
+                archive: archive.clone(),
+                inner_dir: String::new(),
+            }
+        );
+        assert_eq!(
+            parts[5].target,
+            Location::Zip {
+                archive: archive.clone(),
+                inner_dir: "docs".to_string(),
+            }
+        );
+        assert_eq!(parts[6].target, location);
+    }
+
+    #[test]
+    fn shell_breadcrumbs_target_progressive_prefixes() {
+        let crumbs = vec![
+            ShellCrumb {
+                title: "Phone".to_string(),
+                target: "phone".to_string(),
+                pidl: vec![1],
+            },
+            ShellCrumb {
+                title: "Internal storage".to_string(),
+                target: "storage".to_string(),
+                pidl: vec![2],
+            },
+            ShellCrumb {
+                title: "DCIM".to_string(),
+                target: "dcim".to_string(),
+                pidl: vec![3],
+            },
+        ];
+        let parts = build_breadcrumb_parts(&Location::Shell {
+            crumbs: crumbs.clone(),
+        });
+        let labels: Vec<&str> = parts.iter().map(|part| part.label.as_str()).collect();
+        assert_eq!(labels, ["Phone", "Internal storage", "DCIM"]);
+        for (index, part) in parts.iter().enumerate() {
+            assert_eq!(
+                part.target,
+                Location::Shell {
+                    crumbs: crumbs[..=index].to_vec()
+                }
+            );
+        }
+    }
 }
 
 #[cfg(test)]

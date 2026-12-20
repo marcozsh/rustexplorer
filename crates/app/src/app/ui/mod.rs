@@ -7,6 +7,7 @@ mod recycle_bin;
 mod settings;
 mod sidebar;
 mod top_bar;
+mod video_thumbnail;
 mod widgets;
 
 impl Render for FinderView {

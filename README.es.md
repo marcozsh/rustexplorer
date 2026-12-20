@@ -41,7 +41,8 @@ RustExplorer es una alternativa rápida y nativa al Explorador de Windows para q
 - **Doble panel nativo**: dos paneles independientes (`Ctrl+D`) con navegación y selección propias. Copia, mueve y arrastra archivos entre carpetas sin abrir una segunda ventana.
 - **Compress integrado**: ZIP está integrado; 7Z, RAR, TAR y TAR.GZ están disponibles cuando la herramienta correspondiente está instalada. Un popup modal con barra de progreso muestra el avance y las herramientas externas se ejecutan sin abrir ventanas de consola.
 - **Teléfonos y USB**: detecta teléfonos y almacenamientos MTP al conectarlos y los navega dentro de la app: vista previa, copiar, mover, renombrar, eliminar, crear carpetas y arrastrar y soltar entre PC y teléfono.
-- **Quick Look con Space**: panel de vista previa redimensionable para imágenes, PDF paginados, texto, detalles de carpetas y metadatos de archivos.
+- **Quick Look con Space**: panel de vista previa redimensionable para imágenes, carátulas de video, PDF paginados, texto, detalles de carpetas y metadatos de archivos.
+- **Miniaturas de video**: carga una imagen de portada para videos mediante Windows Shell y superpone el icono de la app asociada en la esquina, con marco de película estilo Explorer en la cuadrícula y la misma vista previa en Quick Look.
 - **Navegación y organización**: pestañas, historial, barra de direcciones editable, búsqueda difusa con filtros `ext:`, `size:` y `type:`, búsqueda de contenido, etiquetas de color, renombrado masivo, nombres únicos al copiar y deshacer/rehacer básico.
 - **Drag & drop completo**: dentro de la app, entre paneles, a favoritos de la barra lateral, hacia y desde otras aplicaciones mediante drag & drop OLE nativo, y entre PC y teléfono.
 - **Interfaz GPU nativa**: ventana sin marco sobre GPUI con fuentes e iconos de Windows 11, temas **Light / Dark / System**, vistas Details y Large icons, zoom con `Ctrl+rueda` y una pestaña Settings para el tema y la carpeta de inicio.
@@ -92,10 +93,10 @@ Abre un segundo panel con `Ctrl+D`. Cada lado tiene sus propias pestañas, histo
 Las unidades conectadas aparecen automáticamente con barras de capacidad. Los teléfonos MTP aparecen como dispositivos portátiles y se pueden navegar, buscar, previsualizar y modificar dentro de RustExplorer: crear carpetas, renombrar, eliminar, copiar/cortar/pegar y arrastrar y soltar en ambos sentidos entre PC y teléfono.
 
 ### Quick Look y vista previa
-Pulsa `Space` o `Ctrl+P` para mostrar u ocultar el panel de vista previa. Admite imágenes, PDF paginados, texto, directorios, información binaria y errores; se actualiza con la selección y se puede redimensionar arrastrando su borde.
+Pulsa `Space` o `Ctrl+P` para mostrar u ocultar el panel de vista previa. Admite imágenes, carátulas de video (con el icono del reproductor), PDF paginados, texto, directorios, información binaria y errores; se actualiza con la selección y se puede redimensionar arrastrando su borde.
 
 ### Navegación, búsqueda y organización
-- Pestañas con apertura/cierre con clic central, historial atrás/adelante/subir y barra de direcciones editable (`Ctrl+L` o `Alt+D`).
+- Pestañas con apertura/cierre con clic central, historial atrás/adelante/subir y una barra de direcciones con migas clicables: haz clic en cualquier segmento anterior para navegar; haz clic en el segmento actual, en el espacio vacío o pulsa `Ctrl+L`/`Alt+D` para editar la ruta completa como input.
 - Búsqueda en la carpeta actual con coincidencia difusa y filtros: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Búsqueda de contenido, renombrado masivo, etiquetas de color y nombres únicos `nombre - Copy.ext` al copiar en la misma carpeta.
 - Orden por nombre, tipo, fecha de modificación o tamaño, ascendente o descendente.
@@ -195,7 +196,7 @@ RustExplorer guarda sus datos en `%LOCALAPPDATA%\RustExplorer` (independiente de
 | Atajo | Acción |
 | --- | --- |
 | **Navegación** | |
-| `Ctrl+L` / `Alt+D` | Editar la barra de direcciones; el primer clic selecciona toda la ruta |
+| `Ctrl+L` / `Alt+D` | Editar la barra de direcciones (selecciona toda la ruta); hacer clic en migas anteriores navega |
 | Clic / arrastrar en la barra de direcciones | Colocar el cursor / seleccionar un rango |
 | `Shift+clic`, `Shift+flechas`, `Shift+Home/End` | Ampliar selección |
 | `Ctrl+←` / `Ctrl+→` | Saltar por palabras en campos de texto |

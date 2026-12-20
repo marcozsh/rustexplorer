@@ -95,7 +95,7 @@ Las unidades conectadas aparecen automáticamente con barras de capacidad. Los t
 Pulsa `Space` o `Ctrl+P` para mostrar u ocultar el panel de vista previa. Admite imágenes, PDF paginados, texto, directorios, información binaria y errores; se actualiza con la selección y se puede redimensionar arrastrando su borde.
 
 ### Navegación, búsqueda y organización
-- Pestañas con apertura/cierre con clic central, historial atrás/adelante/subir y barra de direcciones editable (`Ctrl+L` o `Alt+D`).
+- Pestañas con apertura/cierre con clic central, historial atrás/adelante/subir y una barra de direcciones con migas clicables: haz clic en cualquier segmento anterior para navegar; haz clic en el segmento actual, en el espacio vacío o pulsa `Ctrl+L`/`Alt+D` para editar la ruta completa como input.
 - Búsqueda en la carpeta actual con coincidencia difusa y filtros: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Búsqueda de contenido, renombrado masivo, etiquetas de color y nombres únicos `nombre - Copy.ext` al copiar en la misma carpeta.
 - Orden por nombre, tipo, fecha de modificación o tamaño, ascendente o descendente.
@@ -195,7 +195,7 @@ RustExplorer guarda sus datos en `%LOCALAPPDATA%\RustExplorer` (independiente de
 | Atajo | Acción |
 | --- | --- |
 | **Navegación** | |
-| `Ctrl+L` / `Alt+D` | Editar la barra de direcciones; el primer clic selecciona toda la ruta |
+| `Ctrl+L` / `Alt+D` | Editar la barra de direcciones (selecciona toda la ruta); hacer clic en migas anteriores navega |
 | Clic / arrastrar en la barra de direcciones | Colocar el cursor / seleccionar un rango |
 | `Shift+clic`, `Shift+flechas`, `Shift+Home/End` | Ampliar selección |
 | `Ctrl+←` / `Ctrl+→` | Saltar por palabras en campos de texto |

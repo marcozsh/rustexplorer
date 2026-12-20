@@ -95,7 +95,7 @@ Les lecteurs connectés apparaissent automatiquement avec des barres de capacit�
 Appuyez sur `Espace` ou `Ctrl+P` pour afficher ou masquer le panneau d’aperçu. Il prend en charge les images, PDF paginés, texte, dossiers, informations binaires et erreurs, se met à jour avec la sélection et se redimensionne en tirant son bord.
 
 ### Navigation, recherche et organisation
-- Onglets avec ouverture/fermeture par clic central, historique précédent/suivant/parent et barre d’adresse modifiable (`Ctrl+L` ou `Alt+D`).
+- Onglets avec ouverture/fermeture par clic central, historique précédent/suivant/parent et barre d’adresse avec fil d’Ariane cliquable : cliquez sur n’importe quel segment parent pour y naviguer ; cliquez sur le segment actuel, l’espace vide ou appuyez sur `Ctrl+L`/`Alt+D` pour modifier le chemin complet comme un champ.
 - Recherche dans le dossier courant avec correspondance floue et filtres : `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Recherche de contenu, renommage en masse, étiquettes de couleur et noms uniques `nom - Copy.ext` lors d’une copie dans le même dossier.
 - Tri par nom, type, date de modification ou taille, croissant ou décroissant.
@@ -195,7 +195,7 @@ RustExplorer conserve ses données dans `%LOCALAPPDATA%\RustExplorer` (indépend
 | Raccourci | Action |
 | --- | --- |
 | **Navigation** | |
-| `Ctrl+L` / `Alt+D` | Modifier la barre d’adresse ; le premier clic sélectionne tout le chemin |
+| `Ctrl+L` / `Alt+D` | Modifier la barre d’adresse (sélectionne tout le chemin) ; cliquer sur les segments précédents navigue |
 | Clic / glisser dans la barre d’adresse | Placer le curseur / sélectionner une plage |
 | `Shift+clic`, `Shift+flèches`, `Shift+Home/End` | Étendre la sélection |
 | `Ctrl+←` / `Ctrl+→` | Se déplacer par mots dans les champs texte |

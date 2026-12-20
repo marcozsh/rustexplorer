@@ -95,7 +95,7 @@ Unidades conectadas aparecem automaticamente com barras de capacidade. Celulares
 Pressione `Espaço` ou `Ctrl+P` para mostrar ou ocultar o painel de visualização. Ele suporta imagens, PDFs paginados, texto, diretórios, informações binárias e erros, atualiza com a seleção e pode ser redimensionado arrastando a borda.
 
 ### Navegação, busca e organização
-- Abas com abertura/fechamento por clique do meio, histórico voltar/avançar/acima e barra de endereço editável (`Ctrl+L` ou `Alt+D`).
+- Abas com abertura/fechamento por clique do meio, histórico voltar/avançar/acima e barra de endereço com migalhas clicáveis: clique em qualquer segmento anterior para navegar; clique no segmento atual, na área vazia ou pressione `Ctrl+L`/`Alt+D` para editar o caminho completo como input.
 - Busca na pasta atual com correspondência difusa e filtros: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Busca de conteúdo, renomeação em massa, tags coloridas e nomes únicos `nome - Copy.ext` ao copiar na mesma pasta.
 - Ordenação por nome, tipo, data de modificação ou tamanho, crescente ou decrescente.
@@ -195,7 +195,7 @@ O RustExplorer guarda seus dados em `%LOCALAPPDATA%\RustExplorer` (independente 
 | Atalho | Ação |
 | --- | --- |
 | **Navegação** | |
-| `Ctrl+L` / `Alt+D` | Editar a barra de endereço; o primeiro clique seleciona todo o caminho |
+| `Ctrl+L` / `Alt+D` | Editar a barra de endereço (seleciona todo o caminho); clicar em migalhas anteriores navega |
 | Clicar / arrastar na barra de endereço | Posicionar o cursor / selecionar um trecho |
 | `Shift+clique`, `Shift+setas`, `Shift+Home/End` | Estender a seleção |
 | `Ctrl+←` / `Ctrl+→` | Pular por palavras em campos de texto |

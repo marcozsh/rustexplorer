@@ -1,4 +1,5 @@
 use super::super::*;
+use super::video_thumbnail::video_thumbnail_visual;
 
 /// Maximum decoded thumbnails kept in memory (128 px textures). Older entries
 /// are evicted LRU-style; they are regenerated from the disk cache when visible again.
@@ -164,8 +165,13 @@ impl FinderView {
                 .into_any_element();
         }
 
-        if allow_thumbnail && !is_dir && icons::is_thumbnail_ext(ext) {
+        let is_video = icons::is_video_ext(ext);
+        if allow_thumbnail && !is_dir && (icons::is_thumbnail_ext(ext) || is_video) {
             if let Some(thumb) = self.ensure_thumbnail(path, cx) {
+                if is_video {
+                    let app_icon = self.ensure_icon(path, false, ext);
+                    return video_thumbnail_visual(thumb, app_icon, visual_size);
+                }
                 return div()
                     .w(px(visual_size))
                     .h(px(visual_size))

@@ -19,12 +19,12 @@ fn main() {
             .ok()
             .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| {
-                env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.9.0".to_string())
+                env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "2.0.0".to_string())
             });
         let numeric = version
             .split(['-', '+'])
             .next()
-            .unwrap_or("1.9.0")
+            .unwrap_or("2.0.0")
             .split('.')
             .filter_map(|part| part.parse::<u16>().ok())
             .collect::<Vec<_>>();

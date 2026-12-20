@@ -4719,7 +4719,7 @@ dependencies = [
 
 [[package]]
 name = "rustexplorer"
-version = "1.9.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4744,7 +4744,7 @@ dependencies = [
 
 [[package]]
 name = "rustexplorer-common"
-version = "1.9.0"
+version = "2.0.0"
 dependencies = [
  "chrono",
  "serde",
@@ -4753,7 +4753,7 @@ dependencies = [
 
 [[package]]
 name = "rustexplorer-core"
-version = "1.9.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "bincode",

@@ -29,6 +29,31 @@ pub fn is_thumbnail_ext(ext: &str) -> bool {
     )
 }
 
+/// Video containers that can be thumbnailed through the Windows Shell provider.
+pub fn is_video_ext(ext: &str) -> bool {
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "mp4"
+            | "m4v"
+            | "mkv"
+            | "avi"
+            | "mov"
+            | "wmv"
+            | "webm"
+            | "mpg"
+            | "mpeg"
+            | "flv"
+            | "3gp"
+            | "3g2"
+            | "ogv"
+            | "ts"
+            | "mts"
+            | "m2ts"
+            | "vob"
+            | "asf"
+    )
+}
+
 /// Files whose icon is stored in the file itself, so the cache key must be per-path.
 fn uses_own_icon(ext: &str) -> bool {
     matches!(
@@ -105,6 +130,21 @@ fn is_shell_scaled_ext(path: &Path) -> bool {
 /// our process). Falls back to the in-process `image` crate decoder for other
 /// formats or when the shell provider is unavailable.
 pub fn generate_thumbnail_png(path: &Path, max_size: u32) -> Option<Vec<u8>> {
+    let ext = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if is_video_ext(&ext) {
+        #[cfg(target_os = "windows")]
+        {
+            return shell_scaled_thumbnail_png(path, max_size);
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            return None;
+        }
+    }
     #[cfg(target_os = "windows")]
     if is_shell_scaled_ext(path) {
         if let Some(png) = shell_scaled_thumbnail_png(path, max_size) {
@@ -424,6 +464,18 @@ mod tests {
 
         let dir_key = icon_cache_key("", true, "");
         assert!(load_shell_icon_png("", true, "", &dir_key).is_some());
+    }
+
+    #[test]
+    fn classifies_video_extensions() {
+        for ext in [
+            "mp4", "MP4", "mkv", "avi", "mov", "wmv", "webm", "mpg", "mpeg", "flv", "3gp", "m4v",
+            "m2ts",
+        ] {
+            assert!(is_video_ext(ext), "expected video ext: {ext}");
+        }
+        assert!(!is_video_ext("png"));
+        assert!(!is_video_ext("txt"));
     }
 
     #[test]

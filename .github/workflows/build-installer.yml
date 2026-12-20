@@ -54,7 +54,12 @@ jobs:
           $tag = "${{ github.event.release.tag_name }}"
           if (-not $tag) { $tag = $env:RELEASE_TAG_INPUT }
           if ($tag -match '^release-(\d+)$') {
-            $version = "1.$($Matches[1]).0"
+            $releaseNumber = [int]$Matches[1]
+            if ($releaseNumber -ge 10) {
+              $version = "2.$($releaseNumber - 10).0"
+            } else {
+              $version = "1.$releaseNumber.0"
+            }
           } elseif ($tag) {
             $version = $tag.TrimStart('v', 'V')
           }

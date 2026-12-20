@@ -60,8 +60,10 @@ impl FinderView {
                         view.show_preview_for_local(&expected_path, &local, cx);
                     }
                     Err(error) => {
-                        view.preview_content =
-                            Some(PreviewContent::Error(tf(Key::PreviewPortableError, &[&error])));
+                        view.preview_content = Some(PreviewContent::Error(tf(
+                            Key::PreviewPortableError,
+                            &[&error],
+                        )));
                         view.replace_preview_image(PreviewImageState::None);
                         cx.notify();
                     }
@@ -80,8 +82,10 @@ impl FinderView {
     ) {
         let p = PathBuf::from(local_file);
         let content = preview::generate_preview(&p);
-        let image_path = match &content {
-            PreviewContent::Image { path, .. } => Some(path.clone()),
+        let media_path = match &content {
+            PreviewContent::Image { path, .. } | PreviewContent::Video { path } => {
+                Some(path.clone())
+            }
             _ => None,
         };
         let pdf_path = match &content {
@@ -93,13 +97,13 @@ impl FinderView {
         self.preview_visible = true;
         self.pdf_page = 0;
         self.pdf_page_count = 0;
-        self.replace_preview_image(if image_path.is_some() || pdf_path.is_some() {
+        self.replace_preview_image(if media_path.is_some() || pdf_path.is_some() {
             PreviewImageState::Loading
         } else {
             PreviewImageState::None
         });
 
-        if let Some(image_path) = image_path {
+        if let Some(image_path) = media_path {
             let expected_path = display_path.to_string();
             let task = cx.background_executor().spawn(async move {
                 icons::generate_thumbnail_png(std::path::Path::new(&image_path), 720)

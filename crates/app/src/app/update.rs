@@ -156,11 +156,16 @@ pub(crate) fn format_last_checked(ts: i64) -> String {
 }
 
 /// Map a GitHub release tag to a display/comparable version:
-/// `release-8` -> `1.8.0` (same scheme as the installer workflow).
+/// `release-8` -> `1.8.0`, `release-10` -> `2.0.0` (same scheme as the
+/// installer workflow), other tags like `v2.0.0` drop their leading `v`.
 pub(crate) fn tag_to_version(tag: &str) -> String {
     if let Some(rest) = tag.strip_prefix("release-") {
         if let Ok(number) = rest.parse::<u64>() {
-            return format!("1.{}.0", number);
+            return if number >= 10 {
+                format!("2.{}.0", number - 10)
+            } else {
+                format!("1.{}.0", number)
+            };
         }
     }
     tag.trim_start_matches(|c| c == 'v' || c == 'V').to_string()
@@ -761,10 +766,14 @@ mod tests {
     #[test]
     fn compares_release_versions() {
         assert_eq!(tag_to_version("release-8"), "1.8.0");
-        assert_eq!(tag_to_version("release-10"), "1.10.0");
+        assert_eq!(tag_to_version("release-9"), "1.9.0");
+        assert_eq!(tag_to_version("release-10"), "2.0.0");
+        assert_eq!(tag_to_version("release-11"), "2.1.0");
+        assert_eq!(tag_to_version("v2.0.0"), "2.0.0");
         assert_eq!(tag_to_version("v1.9.2"), "1.9.2");
+        assert!(is_newer_version("2.0.0", "1.9.0"));
+        assert!(is_newer_version("release-10", "release-9"));
         assert!(is_newer_version("1.9.0", "1.8.0"));
-        assert!(is_newer_version("release-10", "release-8"));
         assert!(!is_newer_version("1.8.0", "1.8.0"));
         assert!(!is_newer_version("1.7.0", "1.8.0"));
         assert!(!is_newer_version("garbage", "1.8.0"));

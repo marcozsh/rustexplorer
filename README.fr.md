@@ -41,7 +41,8 @@ RustExplorer est une alternative rapide et native à l’Explorateur Windows pou
 - **Double volet natif** — deux volets indépendants (`Ctrl+D`) avec leur propre navigation et sélection. Copiez, déplacez et glissez des fichiers entre dossiers sans ouvrir une seconde fenêtre.
 - **Compress intégré** — ZIP est intégré ; 7Z, RAR, TAR et TAR.GZ sont disponibles lorsque l’outil correspondant est installé. Une fenêtre modale affiche la progression et les outils externes s’exécutent sans fenêtre de console.
 - **Téléphones et USB** — détecte les téléphones et stockages MTP dès leur connexion et les parcourt dans l’app : aperçu, copier, déplacer, renommer, supprimer, créer des dossiers et glisser-déposer entre PC et téléphone.
-- **Quick Look avec Espace** — panneau d’aperçu redimensionnable pour images, PDF paginés, texte, détails de dossiers et métadonnées.
+- **Quick Look avec Espace** — panneau d’aperçu redimensionnable pour images, affiches de vidéos, PDF paginés, texte, détails de dossiers et métadonnées.
+- **Miniatures vidéo** — charge une image d’affiche pour les vidéos via Windows Shell et superpose l’icône du lecteur associé dans le coin, avec un cadre pellicule style Explorer dans la grille et le même aperçu dans Quick Look.
 - **Navigation et organisation** — onglets, historique, barre d’adresse modifiable, recherche floue avec filtres `ext:`, `size:` et `type:`, recherche de contenu, étiquettes de couleur, renommage en masse, noms uniques à la copie et annuler/rétablir de base.
 - **Glisser-déposer complet** — dans l’app, entre volets, vers les favoris de la barre latérale, vers et depuis d’autres applications via OLE natif, et entre PC et téléphone.
 - **Interface GPU native** — fenêtre sans cadre sur GPUI avec polices et icônes Windows 11, thèmes **Light / Dark / System**, vues Details et Large icons, zoom `Ctrl+molette` et onglet Settings pour le thème et le dossier de démarrage.
@@ -92,7 +93,7 @@ Ouvrez un second volet avec `Ctrl+D`. Chaque côté possède ses propres onglets
 Les lecteurs connectés apparaissent automatiquement avec des barres de capacité. Les téléphones MTP apparaissent comme appareils portables et peuvent être parcourus, recherchés, prévisualisés et modifiés dans RustExplorer : créer des dossiers, renommer, supprimer, copier/couper/coller et glisser-déposer dans les deux sens entre PC et téléphone.
 
 ### Quick Look et aperçu
-Appuyez sur `Espace` ou `Ctrl+P` pour afficher ou masquer le panneau d’aperçu. Il prend en charge les images, PDF paginés, texte, dossiers, informations binaires et erreurs, se met à jour avec la sélection et se redimensionne en tirant son bord.
+Appuyez sur `Espace` ou `Ctrl+P` pour afficher ou masquer le panneau d’aperçu. Il prend en charge les images, affiches de vidéos (avec l’icône du lecteur), PDF paginés, texte, dossiers, informations binaires et erreurs, se met à jour avec la sélection et se redimensionne en tirant son bord.
 
 ### Navigation, recherche et organisation
 - Onglets avec ouverture/fermeture par clic central, historique précédent/suivant/parent et barre d’adresse avec fil d’Ariane cliquable : cliquez sur n’importe quel segment parent pour y naviguer ; cliquez sur le segment actuel, l’espace vide ou appuyez sur `Ctrl+L`/`Alt+D` pour modifier le chemin complet comme un champ.

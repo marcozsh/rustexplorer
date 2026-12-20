@@ -15,6 +15,9 @@ pub enum PreviewContent {
     Pdf {
         path: String,
     },
+    Video {
+        path: String,
+    },
     Directory {
         file_count: usize,
         total_size: u64,
@@ -36,7 +39,8 @@ pub fn generate_preview(path: &Path) -> PreviewContent {
         return preview_directory(path);
     }
 
-    let extension = path.extension()
+    let extension = path
+        .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_lowercase();
@@ -54,6 +58,13 @@ pub fn generate_preview(path: &Path) -> PreviewContent {
     // PDF documents
     if extension == "pdf" {
         return PreviewContent::Pdf {
+            path: path.to_string_lossy().to_string(),
+        };
+    }
+
+    // Video files render a poster frame thumbnail
+    if is_video_file(&extension) {
+        return PreviewContent::Video {
             path: path.to_string_lossy().to_string(),
         };
     }
@@ -88,10 +99,8 @@ fn preview_text(path: &Path) -> PreviewContent {
 fn preview_image(path: &Path) -> PreviewContent {
     // For now, just return basic info
     // In a full implementation, we'd use image crate to get dimensions
-    let _size = fs::metadata(path)
-        .map(|m| m.len())
-        .unwrap_or(0);
-    
+    let _size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+
     PreviewContent::Image {
         path: path.to_string_lossy().to_string(),
         width: 0, // Would need image crate
@@ -121,11 +130,10 @@ fn preview_directory(path: &Path) -> PreviewContent {
 }
 
 fn preview_binary(path: &Path) -> PreviewContent {
-    let size = fs::metadata(path)
-        .map(|m| m.len())
-        .unwrap_or(0);
+    let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
 
-    let extension = path.extension()
+    let extension = path
+        .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_lowercase();
@@ -148,21 +156,113 @@ fn preview_binary(path: &Path) -> PreviewContent {
 }
 
 fn is_text_file(ext: &str) -> bool {
-    matches!(ext, 
-        "txt" | "md" | "rs" | "js" | "ts" | "jsx" | "tsx" | 
-        "json" | "toml" | "yaml" | "yml" | "xml" | "html" | "css" |
-        "py" | "java" | "c" | "cpp" | "h" | "hpp" |
-        "sh" | "bash" | "zsh" | "fish" |
-        "sql" | "graphql" |
-        "cfg" | "ini" | "conf" | "log" | "csv" | "tsv" |
-        "bat" | "cmd" | "ps1" | "url" | "lock" |
-        "gitignore" | "dockerignore" | "editorconfig" | "gitattributes"
+    matches!(
+        ext,
+        "txt"
+            | "md"
+            | "rs"
+            | "js"
+            | "ts"
+            | "jsx"
+            | "tsx"
+            | "json"
+            | "toml"
+            | "yaml"
+            | "yml"
+            | "xml"
+            | "html"
+            | "css"
+            | "py"
+            | "java"
+            | "c"
+            | "cpp"
+            | "h"
+            | "hpp"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "fish"
+            | "sql"
+            | "graphql"
+            | "cfg"
+            | "ini"
+            | "conf"
+            | "log"
+            | "csv"
+            | "tsv"
+            | "bat"
+            | "cmd"
+            | "ps1"
+            | "url"
+            | "lock"
+            | "gitignore"
+            | "dockerignore"
+            | "editorconfig"
+            | "gitattributes"
+    )
+}
+
+fn is_video_file(ext: &str) -> bool {
+    matches!(
+        ext,
+        "mp4"
+            | "m4v"
+            | "mkv"
+            | "avi"
+            | "mov"
+            | "wmv"
+            | "webm"
+            | "mpg"
+            | "mpeg"
+            | "flv"
+            | "3gp"
+            | "3g2"
+            | "ogv"
+            | "ts"
+            | "mts"
+            | "m2ts"
+            | "vob"
+            | "asf"
     )
 }
 
 fn is_image_file(ext: &str) -> bool {
-    matches!(ext, 
-        "png" | "jpg" | "jpeg" | "jfif" | "jpe" | "gif" | "bmp" | "webp" | "svg" | "ico" |
-        "tif" | "tiff" | "avif" | "qoi"
+    matches!(
+        ext,
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "jfif"
+            | "jpe"
+            | "gif"
+            | "bmp"
+            | "webp"
+            | "svg"
+            | "ico"
+            | "tif"
+            | "tiff"
+            | "avif"
+            | "qoi"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_video_files_for_poster_preview() {
+        let path = std::env::temp_dir().join(format!(
+            "rustexplorer_preview_video_test_{}.mp4",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"placeholder").unwrap();
+        match generate_preview(&path) {
+            PreviewContent::Video { path: preview_path } => {
+                assert_eq!(preview_path, path.to_string_lossy());
+            }
+            other => panic!("expected Video preview, got {:?}", other),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
 }

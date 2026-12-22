@@ -99,7 +99,7 @@ Press `Space` or `Ctrl+P` to toggle the preview panel. It supports images, video
 - Tabs with middle-click open/close, history back/forward/up, and a clickable address-bar breadcrumb: click any ancestor segment to navigate; click the current segment, empty space, or press `Ctrl+L`/`Alt+D` to edit the full path as an input.
 - Search the current folder with fuzzy matching and filters: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Content search, bulk rename, color tags, and unique `name - Copy.ext` names when copying in the same folder.
-- Sort by Name, Type, Modified date, or Size, ascending or descending.
+- Sort by Name, Type, Modified date, or Size, ascending or descending; the selected sort column and direction are remembered in `settings.json`, defaulting to **Modified date (descending)**.
 - Favorites and drives in the sidebar: pin folders from the context menu, drag them to reorder or pin at borders, and drop files onto a favorite to move/copy them there.
 
 ### Explorer integration

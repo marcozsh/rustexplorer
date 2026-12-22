@@ -13,6 +13,8 @@ impl FinderView {
         settings.theme = self.theme_preference;
         settings.language = self.language_preference;
         settings.start_folder = self.start_folder_setting.clone();
+        settings.sort_mode = Some(self.sort_mode);
+        settings.sort_descending = Some(self.sort_descending);
         if let Err(error) = save_app_settings(&settings) {
             tracing::warn!("Failed to save settings: {}", error);
         }
@@ -31,11 +33,14 @@ impl FinderView {
         self.resolved_theme = resolved;
         self.theme = palette_for_theme(resolved);
         self.persist_settings();
-        self.status_text = SharedString::from(tf(Key::ThemeUpdated, &[tr(match preference {
-            ThemePreference::Light => Key::ThemeLight,
-            ThemePreference::Dark => Key::ThemeDark,
-            ThemePreference::System => Key::ThemeSystem,
-        })]));
+        self.status_text = SharedString::from(tf(
+            Key::ThemeUpdated,
+            &[tr(match preference {
+                ThemePreference::Light => Key::ThemeLight,
+                ThemePreference::Dark => Key::ThemeDark,
+                ThemePreference::System => Key::ThemeSystem,
+            })],
+        ));
         cx.notify();
     }
 

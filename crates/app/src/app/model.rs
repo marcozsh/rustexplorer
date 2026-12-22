@@ -63,9 +63,16 @@ pub(crate) struct AppSettings {
     /// Folder opened on startup when no CLI path argument is provided.
     #[serde(default)]
     pub(crate) start_folder: Option<PathBuf>,
+    /// Remembered sort column (`None` defaults to Modified date).
+    #[serde(default)]
+    pub(crate) sort_mode: Option<SortMode>,
+    /// Remembered sort direction (`None` defaults to descending).
+    #[serde(default)]
+    pub(crate) sort_descending: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum SortMode {
     Name,
     Type,

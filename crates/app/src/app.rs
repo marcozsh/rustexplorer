@@ -330,6 +330,8 @@ impl FinderView {
         let device_watcher = device_watcher();
         let settings = load_app_settings();
         let initial_view_mode = settings.view_mode.unwrap_or(ViewMode::Details);
+        let initial_sort_mode = settings.sort_mode.unwrap_or(SortMode::Modified);
+        let initial_sort_descending = settings.sort_descending.unwrap_or(true);
         let theme_preference = settings.theme;
         let resolved_theme = resolve_theme(theme_preference);
         let language_preference = settings.language;
@@ -430,8 +432,8 @@ impl FinderView {
             thumb_generation: 0,
             thumb_service: ThumbnailService::new(),
             icon_scale: 1.0,
-            sort_descending: false,
-            sort_mode: SortMode::Name,
+            sort_descending: initial_sort_descending,
+            sort_mode: initial_sort_mode,
             sort_menu_visible: false,
             new_menu_visible: false,
             view_menu_visible: false,

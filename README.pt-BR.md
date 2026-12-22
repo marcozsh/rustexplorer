@@ -99,7 +99,7 @@ Pressione `Espaço` ou `Ctrl+P` para mostrar ou ocultar o painel de visualizaç�
 - Abas com abertura/fechamento por clique do meio, histórico voltar/avançar/acima e barra de endereço com migalhas clicáveis: clique em qualquer segmento anterior para navegar; clique no segmento atual, na área vazia ou pressione `Ctrl+L`/`Alt+D` para editar o caminho completo como input.
 - Busca na pasta atual com correspondência difusa e filtros: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Busca de conteúdo, renomeação em massa, tags coloridas e nomes únicos `nome - Copy.ext` ao copiar na mesma pasta.
-- Ordenação por nome, tipo, data de modificação ou tamanho, crescente ou decrescente.
+- Ordenação por nome, tipo, data de modificação ou tamanho, crescente ou decrescente; a coluna e a direção escolhidas são lembradas em `settings.json`, com **data de modificação (decrescente)** por padrão.
 - Favoritos e unidades na barra lateral: fixe pastas pelo menu de contexto, arraste para reordenar ou fixar nas bordas, e solte arquivos sobre um favorito para movê-los ou copiá-los para lá.
 
 ### Integração com o Explorador

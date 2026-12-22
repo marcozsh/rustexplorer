@@ -22,8 +22,7 @@ impl FinderView {
             }
             ToolbarAction::NewFolder => {
                 if self.in_zip().is_some() {
-                    self.status_text =
-                        SharedString::from(tr(Key::StatusNewFolderUnavailableZip));
+                    self.status_text = SharedString::from(tr(Key::StatusNewFolderUnavailableZip));
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: true,
@@ -34,11 +33,9 @@ impl FinderView {
             }
             ToolbarAction::NewFile => {
                 if self.in_shell() {
-                    self.status_text =
-                        SharedString::from(tr(Key::StatusNewFilesPortable));
+                    self.status_text = SharedString::from(tr(Key::StatusNewFilesPortable));
                 } else if self.in_zip().is_some() {
-                    self.status_text =
-                        SharedString::from(tr(Key::StatusNewFileUnavailableZip));
+                    self.status_text = SharedString::from(tr(Key::StatusNewFileUnavailableZip));
                 } else {
                     self.create_input = Some(CreateInput {
                         is_dir: false,
@@ -70,21 +67,25 @@ impl FinderView {
                 };
                 self.sort_mode = mode;
                 self.apply_sort();
+                self.persist_settings();
                 let direction = if self.sort_descending {
                     tr(Key::Descending)
                 } else {
                     tr(Key::Ascending)
                 };
-                self.status_text = SharedString::from(tf(Key::StatusSortedBy, &[tr(label_key), direction]));
+                self.status_text =
+                    SharedString::from(tf(Key::StatusSortedBy, &[tr(label_key), direction]));
             }
             ToolbarAction::SetSortAscending => {
                 self.sort_descending = false;
                 self.apply_sort();
+                self.persist_settings();
                 self.status_text = SharedString::from(tr(Key::StatusSortedAscending));
             }
             ToolbarAction::SetSortDescending => {
                 self.sort_descending = true;
                 self.apply_sort();
+                self.persist_settings();
                 self.status_text = SharedString::from(tr(Key::StatusSortedDescending));
             }
             ToolbarAction::ViewDetails => self.set_view_mode(ViewMode::Details),

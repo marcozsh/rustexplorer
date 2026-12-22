@@ -99,7 +99,7 @@ Appuyez sur `Espace` ou `Ctrl+P` pour afficher ou masquer le panneau d’aperçu
 - Onglets avec ouverture/fermeture par clic central, historique précédent/suivant/parent et barre d’adresse avec fil d’Ariane cliquable : cliquez sur n’importe quel segment parent pour y naviguer ; cliquez sur le segment actuel, l’espace vide ou appuyez sur `Ctrl+L`/`Alt+D` pour modifier le chemin complet comme un champ.
 - Recherche dans le dossier courant avec correspondance floue et filtres : `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Recherche de contenu, renommage en masse, étiquettes de couleur et noms uniques `nom - Copy.ext` lors d’une copie dans le même dossier.
-- Tri par nom, type, date de modification ou taille, croissant ou décroissant.
+- Tri par nom, type, date de modification ou taille, croissant ou décroissant ; la colonne et le sens choisis sont mémorisés dans `settings.json`, avec par défaut **date de modification (décroissant)**.
 - Favoris et lecteurs dans la barre latérale : épinglez des dossiers depuis le menu contextuel, glissez-les pour les réorganiser ou les épingler aux bords, et déposez des fichiers sur un favori pour les y déplacer/copier.
 
 ### Intégration avec l’Explorateur

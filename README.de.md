@@ -99,7 +99,7 @@ Drücke `Leertaste` oder `Ctrl+P`, um das Vorschaufenster ein-/auszublenden. Es 
 - Tabs mit Öffnen/Schließen per mittlerer Maustaste, Verlauf zurück/vorwärts/übergeordnet und klickbarer Adressleisten-Brotkrümel: Klicke auf ein übergeordnetes Segment, um dorthin zu navigieren; klicke auf das aktuelle Segment, leeren Bereich oder `Ctrl+L`/`Alt+D`, um den gesamten Pfad als Eingabefeld zu bearbeiten.
 - Suche im aktuellen Ordner mit unscharfer Übereinstimmung und Filtern: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Inhaltssuche, Massenumbenennung, Farb-Tags und eindeutige Namen `name - Copy.ext` beim Kopieren im selben Ordner.
-- Sortierung nach Name, Typ, Änderungsdatum oder Größe, auf- oder absteigend.
+- Sortierung nach Name, Typ, Änderungsdatum oder Größe, auf- oder absteigend; gewählte Spalte und Richtung werden in `settings.json` gespeichert, standardmäßig **Änderungsdatum (absteigend)**.
 - Favoriten und Laufwerke in der Seitenleiste: Ordner per Kontextmenü anheften, zum Umsortieren oder Anheften an Ränder ziehen und Dateien auf einen Favoriten ziehen, um sie dorthin zu verschieben/kopieren.
 
 ### Explorer-Integration

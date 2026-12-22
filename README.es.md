@@ -99,7 +99,7 @@ Pulsa `Space` o `Ctrl+P` para mostrar u ocultar el panel de vista previa. Admite
 - Pestañas con apertura/cierre con clic central, historial atrás/adelante/subir y una barra de direcciones con migas clicables: haz clic en cualquier segmento anterior para navegar; haz clic en el segmento actual, en el espacio vacío o pulsa `Ctrl+L`/`Alt+D` para editar la ruta completa como input.
 - Búsqueda en la carpeta actual con coincidencia difusa y filtros: `ext:rs,ts`, `size:>1mb`, `size:<500kb`, `type:file`, `type:dir`.
 - Búsqueda de contenido, renombrado masivo, etiquetas de color y nombres únicos `nombre - Copy.ext` al copiar en la misma carpeta.
-- Orden por nombre, tipo, fecha de modificación o tamaño, ascendente o descendente.
+- Orden por nombre, tipo, fecha de modificación o tamaño, ascendente o descendente; la columna y dirección elegidas se recuerdan en `settings.json`, con **fecha de modificación (descendente)** por defecto.
 - Favoritos y unidades en la barra lateral: ancla carpetas desde el menú contextual, arrástralas para reordenar o anclar en los bordes, y suelta archivos sobre un favorito para moverlos o copiarlos allí.
 
 ### Integración con el Explorador

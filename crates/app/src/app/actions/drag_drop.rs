@@ -120,6 +120,14 @@ impl FinderView {
         }
     }
 
+    /// Resolve an ancestor breadcrumb segment under `(x, y)` from captured
+    /// crumb bounds. The current/last crumb and non-folder targets are ignored.
+    fn breadcrumb_drop_target_at(&self, x: f32, y: f32) -> Option<DropDestination> {
+        let current = self.current_location();
+        let zones = self.breadcrumb_drop_zones.borrow();
+        breadcrumb_drop_target_in_zones(&zones, &current, x, y)
+    }
+
     /// Resolve the drop target under logical window coordinates `(x, y)`.
     /// `payload` is used to decide whether the sidebar can be used to pin a folder.
     pub(crate) fn resolve_drop_target(
@@ -130,6 +138,10 @@ impl FinderView {
         viewport_h: f32,
         payload: &[PathBuf],
     ) -> Option<DropDestination> {
+        // Breadcrumb segments in the address bar accept drops onto ancestors.
+        if let Some(target) = self.breadcrumb_drop_target_at(x, y) {
+            return Some(target);
+        }
         let content_top = TOP_CONTENT_OFFSET;
         let content_bottom = viewport_h - 24.0;
         if y < content_top || y > content_bottom {
@@ -280,6 +292,7 @@ impl FinderView {
                 target: target.clone(),
                 pidl: pidl.clone(),
             }),
+            DropDestination::Breadcrumb { folder, .. } => Some(folder.clone()),
             DropDestination::Pane(ActivePane::Left) => match &self.active_tab().location {
                 Location::Fs(path) => Some(DropFolder::Local(path.clone())),
                 Location::Shell { crumbs } => crumbs.last().map(|crumb| DropFolder::Shell {
@@ -758,6 +771,10 @@ impl FinderView {
             return;
         }
 
+        let breadcrumb_label = match &target {
+            DropDestination::Breadcrumb { label, .. } => Some(label.clone()),
+            _ => None,
+        };
         let Some(destination) = self.destination_folder(&target) else {
             self.status_text = SharedString::from(tr(Key::StatusInvalidDropTarget));
             cx.notify();
@@ -781,7 +798,7 @@ impl FinderView {
             Location::Shell { crumbs } => crumbs.last().map(|crumb| crumb.target.clone()),
             _ => None,
         };
-        let destination_label = match &destination {
+        let destination_label = breadcrumb_label.unwrap_or_else(|| match &destination {
             DropFolder::Local(path) => path
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
@@ -801,7 +818,7 @@ impl FinderView {
                         .map(|part| part.to_string())
                 })
                 .unwrap_or_else(|| "portable device".to_string()),
-        };
+        });
 
         let mut unique = Vec::with_capacity(paths.len());
         for path in paths {
@@ -1266,4 +1283,145 @@ fn fallback_drag_png() -> Vec<u8> {
     let mut cursor = Cursor::new(&mut png);
     let _ = image::DynamicImage::ImageRgba8(rgba).write_to(&mut cursor, image::ImageFormat::Png);
     png
+}
+
+/// Hit-test captured breadcrumb drop zones for a point in window coordinates.
+/// Drops onto the current folder or non-local/non-shell locations are ignored.
+fn breadcrumb_drop_target_in_zones(
+    zones: &[Option<BreadcrumbDropZone>],
+    current: &Location,
+    x: f32,
+    y: f32,
+) -> Option<DropDestination> {
+    for zone in zones.iter().flatten() {
+        let left = zone.bounds.origin.x / px(1.);
+        let top = zone.bounds.origin.y / px(1.);
+        let width = zone.bounds.size.width / px(1.);
+        let height = zone.bounds.size.height / px(1.);
+        if x < left || x > left + width || y < top || y > top + height {
+            continue;
+        }
+        if &zone.target == current {
+            continue;
+        }
+        let folder = match &zone.target {
+            Location::Fs(path) if path.is_dir() => DropFolder::Local(path.clone()),
+            Location::Shell { crumbs } => match crumbs.last() {
+                Some(crumb) if !crumb.pidl.is_empty() => DropFolder::Shell {
+                    target: crumb.target.clone(),
+                    pidl: crumb.pidl.clone(),
+                },
+                _ => continue,
+            },
+            _ => continue,
+        };
+        return Some(DropDestination::Breadcrumb {
+            folder,
+            label: zone.label.clone(),
+        });
+    }
+    None
+}
+
+#[cfg(test)]
+mod breadcrumb_drop_tests {
+    use super::*;
+
+    fn zone(
+        target: Location,
+        label: &str,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+    ) -> Option<BreadcrumbDropZone> {
+        Some(BreadcrumbDropZone {
+            target,
+            label: label.to_string(),
+            bounds: gpui::Bounds {
+                origin: gpui::point(px(x), px(y)),
+                size: gpui::size(px(w), px(h)),
+            },
+        })
+    }
+
+    #[test]
+    fn resolves_ancestor_fs_and_shell_breadcrumb_drops() {
+        let base = std::env::temp_dir().join(format!(
+            "rustexplorer_breadcrumb_drop_test_{}",
+            std::process::id()
+        ));
+        let child = base.join("child");
+        std::fs::create_dir_all(&child).unwrap();
+        let current = Location::Fs(child.clone());
+        let zones = vec![
+            zone(Location::Fs(base.clone()), "base", 100.0, 40.0, 60.0, 22.0),
+            zone(
+                Location::Fs(child.clone()),
+                "child",
+                170.0,
+                40.0,
+                60.0,
+                22.0,
+            ),
+            zone(
+                Location::Shell {
+                    crumbs: vec![ShellCrumb {
+                        title: "Phone".to_string(),
+                        target: "phone".to_string(),
+                        pidl: vec![1, 2],
+                    }],
+                },
+                "Phone",
+                240.0,
+                40.0,
+                50.0,
+                22.0,
+            ),
+            zone(
+                Location::Zip {
+                    archive: base.join("archive.zip"),
+                    inner_dir: "dir".to_string(),
+                },
+                "dir",
+                300.0,
+                40.0,
+                30.0,
+                22.0,
+            ),
+        ];
+
+        assert_eq!(
+            breadcrumb_drop_target_in_zones(&zones, &current, 120.0, 50.0),
+            Some(DropDestination::Breadcrumb {
+                folder: DropFolder::Local(base.clone()),
+                label: "base".to_string(),
+            })
+        );
+        // Current folder segment is not a drop target.
+        assert_eq!(
+            breadcrumb_drop_target_in_zones(&zones, &current, 190.0, 50.0),
+            None
+        );
+        assert_eq!(
+            breadcrumb_drop_target_in_zones(&zones, &current, 250.0, 50.0),
+            Some(DropDestination::Breadcrumb {
+                folder: DropFolder::Shell {
+                    target: "phone".to_string(),
+                    pidl: vec![1, 2],
+                },
+                label: "Phone".to_string(),
+            })
+        );
+        // ZIP inner-folder segments are virtual and cannot receive drops.
+        assert_eq!(
+            breadcrumb_drop_target_in_zones(&zones, &current, 310.0, 50.0),
+            None
+        );
+        assert_eq!(
+            breadcrumb_drop_target_in_zones(&zones, &current, 500.0, 50.0),
+            None
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

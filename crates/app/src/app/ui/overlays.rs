@@ -676,7 +676,12 @@ impl FinderView {
                         .py_1()
                         .when(any_primary, |this| {
                             this.when(ctx_can_open, |this| {
-                                this.child(ctx_item(tr(Key::CtxOpen), theme, cx, ContextMenuAction::Open))
+                                this.child(ctx_item(
+                                    tr(Key::CtxOpen),
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::Open,
+                                ))
                             })
                             .when(ctx_can_open_with, |this| {
                                 this.child(ctx_item(
@@ -746,8 +751,18 @@ impl FinderView {
                         })
                         .when(any_edit, |this| {
                             this.when(ctx_can_copy, |this| {
-                                this.child(ctx_item(tr(Key::CtxCopy), theme, cx, ContextMenuAction::Copy))
-                                    .child(ctx_item(tr(Key::CtxCut), theme, cx, ContextMenuAction::Cut))
+                                this.child(ctx_item(
+                                    tr(Key::CtxCopy),
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::Copy,
+                                ))
+                                .child(ctx_item(
+                                    tr(Key::CtxCut),
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::Cut,
+                                ))
                             })
                             .when(ctx_can_paste, |this| {
                                 this.child(ctx_item(
@@ -824,7 +839,12 @@ impl FinderView {
                         })
                         .when(any_tags, |this| {
                             this.child(ctx_section_header(tr(Key::CtxColorTags), theme))
-                                .child(ctx_item(tr(Key::CtxTagRed), theme, cx, ContextMenuAction::TagRed))
+                                .child(ctx_item(
+                                    tr(Key::CtxTagRed),
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::TagRed,
+                                ))
                                 .child(ctx_item(
                                     tr(Key::CtxTagOrange),
                                     theme,
@@ -837,8 +857,18 @@ impl FinderView {
                                     cx,
                                     ContextMenuAction::TagYellow,
                                 ))
-                                .child(ctx_item(tr(Key::CtxTagGreen), theme, cx, ContextMenuAction::TagGreen))
-                                .child(ctx_item(tr(Key::CtxTagBlue), theme, cx, ContextMenuAction::TagBlue))
+                                .child(ctx_item(
+                                    tr(Key::CtxTagGreen),
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::TagGreen,
+                                ))
+                                .child(ctx_item(
+                                    tr(Key::CtxTagBlue),
+                                    theme,
+                                    cx,
+                                    ContextMenuAction::TagBlue,
+                                ))
                                 .child(ctx_item(
                                     tr(Key::CtxTagPurple),
                                     theme,
@@ -1195,99 +1225,105 @@ impl FinderView {
             );
         }
 
-        if let Some(dialog) = self.compress_dialog.as_ref() {
-            let title = dialog.title.clone();
-            let detail = dialog.detail.clone();
-            let percent = dialog.progress.percent();
-            let elapsed = dialog.started.elapsed().as_secs_f32();
-            let track_width = 360.0f32;
-            let (fill_element, percent_text): (gpui::AnyElement, String) =
-                if let Some(percent) = percent {
-                    (
-                        div()
-                            .h_full()
-                            .w(relative(percent.clamp(0.0, 1.0)))
-                            .bg(theme.accent)
-                            .rounded(px(4.))
-                            .into_any_element(),
-                        format!("{}%", (percent * 100.0).round() as u32),
-                    )
-                } else {
-                    let segment_fraction = 0.30f32;
-                    let phase = ((elapsed * 0.9) % 1.0) * 2.0;
-                    let triangle = if phase <= 1.0 { phase } else { 2.0 - phase };
-                    let left =
-                        (triangle * (1.0 - segment_fraction) * track_width).clamp(0.0, track_width);
-                    (
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left(px(left))
-                            .h_full()
-                            .w(px(track_width * segment_fraction))
-                            .bg(theme.accent)
-                            .rounded(px(4.))
-                            .into_any_element(),
-                        tr(Key::Working).to_string(),
-                    )
-                };
-            out.push(
+        out
+    }
+
+    /// Modal progress popup shared by compression and deletion operations.
+    pub(crate) fn render_progress_dialog(&self) -> Option<gpui::AnyElement> {
+        let dialog = self.progress_dialog.as_ref()?;
+        if !dialog.is_visible() {
+            return None;
+        }
+        let theme = &self.theme;
+        let title = dialog.title.clone();
+        let detail = dialog.detail.clone();
+        let percent = dialog.progress.percent();
+        let elapsed = dialog.started.elapsed().as_secs_f32();
+        let track_width = 360.0f32;
+        let (fill_element, percent_text): (gpui::AnyElement, String) = if let Some(percent) =
+            percent
+        {
+            (
+                div()
+                    .h_full()
+                    .w(relative(percent.clamp(0.0, 1.0)))
+                    .bg(theme.accent)
+                    .rounded(px(4.))
+                    .into_any_element(),
+                format!("{}%", (percent * 100.0).round() as u32),
+            )
+        } else {
+            let segment_fraction = 0.30f32;
+            let phase = ((elapsed * 0.9) % 1.0) * 2.0;
+            let triangle = if phase <= 1.0 { phase } else { 2.0 - phase };
+            let left = (triangle * (1.0 - segment_fraction) * track_width).clamp(0.0, track_width);
+            (
                 div()
                     .absolute()
                     .top_0()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .occlude()
-                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
-                        cx.stop_propagation();
-                    })
-                    .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
-                        cx.stop_propagation();
-                    })
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .w(px(420.))
-                            .bg(theme.bg_secondary)
-                            .border_1()
-                            .border_color(theme.border_accent)
-                            .rounded(px(6.))
-                            .p_4()
-                            .flex()
-                            .flex_col()
-                            .gap_3()
-                            .child(div().text_sm().text_color(theme.text_primary).child(title))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.text_secondary)
-                                    .child(detail),
-                            )
-                            .child(
-                                div()
-                                    .w(px(track_width))
-                                    .h(px(10.))
-                                    .relative()
-                                    .rounded(px(5.))
-                                    .bg(theme.bg_tertiary)
-                                    .overflow_hidden()
-                                    .child(fill_element),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.text_secondary)
-                                    .child(percent_text),
-                            ),
-                    )
+                    .left(px(left))
+                    .h_full()
+                    .w(px(track_width * segment_fraction))
+                    .bg(theme.accent)
+                    .rounded(px(4.))
                     .into_any_element(),
-            );
-        }
-
-        out
+                tr(Key::Working).to_string(),
+            )
+        };
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .occlude()
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                    cx.stop_propagation();
+                })
+                .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
+                    cx.stop_propagation();
+                })
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .w(px(420.))
+                        .bg(theme.bg_secondary)
+                        .border_1()
+                        .border_color(theme.border_accent)
+                        .rounded(px(6.))
+                        .p_4()
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .child(div().text_sm().text_color(theme.text_primary).child(title))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_secondary)
+                                .child(detail),
+                        )
+                        .child(
+                            div()
+                                .w(px(track_width))
+                                .h(px(10.))
+                                .relative()
+                                .rounded(px(5.))
+                                .bg(theme.bg_tertiary)
+                                .overflow_hidden()
+                                .child(fill_element),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_secondary)
+                                .child(percent_text),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 
     /// All floating overlays (drag feedback, menus, dialogs), in paint order.

@@ -820,7 +820,7 @@ impl FinderView {
         let alt = modifiers.alt;
         let shift = modifiers.shift;
 
-        if self.compress_dialog.is_some() {
+        if self.progress_dialog.is_some() {
             return;
         }
 

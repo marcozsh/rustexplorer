@@ -1,4 +1,5 @@
 use super::super::*;
+use crate::progress::TaskProgress;
 
 impl FinderView {
     pub(crate) fn is_recycle_bin_tab(&self) -> bool {
@@ -96,6 +97,9 @@ impl FinderView {
     }
 
     pub(crate) fn recycle_request_delete_selected(&mut self, cx: &mut Context<Self>) {
+        if self.progress_dialog.is_some() {
+            return;
+        }
         let mut ids: Vec<String> = self.recycle_selected.iter().cloned().collect();
         if ids.is_empty() {
             return;
@@ -106,7 +110,7 @@ impl FinderView {
     }
 
     pub(crate) fn recycle_request_empty(&mut self, cx: &mut Context<Self>) {
-        if self.recycle_items.is_empty() {
+        if self.progress_dialog.is_some() || self.recycle_items.is_empty() {
             return;
         }
         self.recycle_confirm = Some(RecycleConfirm::EmptyAll);
@@ -120,40 +124,83 @@ impl FinderView {
     }
 
     pub(crate) fn recycle_confirm_current(&mut self, cx: &mut Context<Self>) {
+        if self.progress_dialog.is_some() {
+            return;
+        }
         let Some(confirm) = self.recycle_confirm.take() else {
             return;
         };
-        match confirm {
+        let (is_empty_all, title, entries) = match confirm {
             RecycleConfirm::EmptyAll => {
-                let result = empty_recycle_bin();
-                self.recycle_selected.clear();
-                self.reload_recycle_items();
-                if result.errors.is_empty() {
-                    self.recycle_error = None;
-                    self.status_text = SharedString::from(tf(
-                        Key::RecycleBinEmptied,
-                        &[&result.affected.to_string()],
-                    ));
-                } else {
-                    self.recycle_error = Some(result.errors.join("  ·  "));
-                }
+                let count = self.recycle_items.len();
+                (
+                    true,
+                    tf(Key::StatusDeletingItems, &[&count.to_string()]),
+                    None,
+                )
             }
             RecycleConfirm::DeleteSelected(ids) => {
                 let entries = self.recycle_entries_for_ids(&ids);
-                let result = delete_entries_permanently(&entries);
-                self.recycle_selected.clear();
-                self.reload_recycle_items();
-                if result.errors.is_empty() {
-                    self.recycle_error = None;
-                    self.status_text = SharedString::from(tf(
-                        Key::RecycleItemDeleted,
-                        &[&result.affected.to_string()],
-                    ));
-                } else {
-                    self.recycle_error = Some(result.errors.join("  ·  "));
+                if entries.is_empty() {
+                    cx.notify();
+                    return;
                 }
+                let count = entries.len();
+                (
+                    false,
+                    tf(Key::StatusDeletingItems, &[&count.to_string()]),
+                    Some(entries),
+                )
             }
-        }
+        };
+        self.status_text = SharedString::from(title.clone());
+        let progress = Arc::new(TaskProgress::new());
+        self.progress_dialog = Some(ProgressDialogState::delayed(
+            title,
+            tr(Key::CompressWait).to_string(),
+            Arc::clone(&progress),
+        ));
+        self.spawn_progress_poll(Arc::clone(&progress), cx);
+        let task_progress = Arc::clone(&progress);
+        let task = cx.background_executor().spawn(async move {
+            match entries {
+                Some(entries) => delete_entries_permanently_with_progress(&entries, &task_progress),
+                None => empty_recycle_bin_with_progress(&task_progress),
+            }
+        });
+        let completion_progress = Arc::clone(&progress);
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if view
+                    .progress_dialog
+                    .as_ref()
+                    .is_some_and(|dialog| Arc::ptr_eq(&dialog.progress, &completion_progress))
+                {
+                    view.progress_dialog = None;
+                }
+                view.recycle_selected.clear();
+                view.reload_recycle_items();
+                if result.errors.is_empty() {
+                    view.recycle_error = None;
+                    let message_key = if is_empty_all {
+                        Key::RecycleBinEmptied
+                    } else {
+                        Key::RecycleItemDeleted
+                    };
+                    view.status_text =
+                        SharedString::from(tf(message_key, &[&result.affected.to_string()]));
+                } else {
+                    view.status_text = SharedString::from(tf(
+                        Key::StatusDeleteFailed,
+                        &[&result.errors.join(", ")],
+                    ));
+                    view.recycle_error = Some(result.errors.join("  ·  "));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -225,10 +272,5 @@ impl FinderView {
             "f5" => self.refresh_recycle_bin(cx),
             _ => {}
         }
-    }
-
-    /// Send local filesystem items to the Windows Recycle Bin instead of deleting permanently.
-    pub(crate) fn recycle_local_paths(&mut self, paths: &[PathBuf]) -> Result<usize, String> {
-        send_paths_to_recycle_bin(paths)
     }
 }

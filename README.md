@@ -86,7 +86,7 @@ Open a second pane with `Ctrl+D`. Each side has its own tabs, history, breadcrum
 - Modal progress popup: real percentage for ZIP and 7Z, indeterminate animation for RAR/TAR/TAR.GZ.
 - External tools run hidden — no console windows.
 - Browse `.zip` files as virtual folders, extract all or only the selected entries, and open files from inside an archive. Unsafe paths are rejected.
-- **Recycle Bin** tab in the sidebar: browse deleted items from all drives, restore them to their original location, delete them permanently, empty the bin with confirmation, and send files deleted in RustExplorer to the Recycle Bin.
+- **Recycle Bin** tab in the sidebar: browse deleted items from all drives, restore them to their original location, delete them permanently, empty the bin with confirmation, and send files deleted in RustExplorer to the Recycle Bin. Large deletions run in the background with a modal progress popup showing real progress for permanent deletion and an animated bar for Recycle Bin moves.
 - **Update checks** — checks GitHub Releases at most once every 24 hours (persisted between launches) and manually from **Settings**; the sidebar shows **Update available** when a newer release exists. Detects portable vs installed builds, downloads the matching asset (`rustexplorer.exe` or `RustExplorer-Setup.exe`), launches the installer for installed copies, or replaces and relaunches the portable executable.
 
 ### Phones, USB drives, and the shell
@@ -295,7 +295,7 @@ RustExplorer/
 
 - The UI is a single GPUI view (`FinderView`) split into `app/ui/` renderers and `app/actions/` logic.
 - Folder listings are read directly from disk; a lightweight watcher refreshes the visible folders when external changes happen.
-- File operations, previews, PDF rendering, thumbnails, archive compression, and device detection run outside the UI thread where needed.
+- File operations, previews, PDF rendering, thumbnails, archive compression, deletion (including Recycle Bin moves and permanent deletes), and device detection run outside the UI thread where needed.
 
 ## Known limitations
 

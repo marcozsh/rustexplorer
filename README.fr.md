@@ -86,7 +86,7 @@ Ouvrez un second volet avec `Ctrl+D`. Chaque côté possède ses propres onglets
 - Fenêtre modale de progression : pourcentage réel pour ZIP et 7Z, animation indéterminée pour RAR/TAR/TAR.GZ.
 - Les outils externes s’exécutent masqués, sans fenêtre de console.
 - Parcourez les fichiers `.zip` comme des dossiers virtuels, extrayez tout ou seulement la sélection et ouvrez des fichiers depuis une archive. Les chemins dangereux sont refusés.
-- **Corbeille** en onglet dans la barre latérale : parcourez les éléments supprimés de tous les lecteurs, restaurez-les à leur emplacement d’origine, supprimez-les définitivement, videz la corbeille avec confirmation et envoyez à la corbeille les fichiers supprimés dans RustExplorer.
+- **Corbeille** en onglet dans la barre latérale : parcourez les éléments supprimés de tous les lecteurs, restaurez-les à leur emplacement d’origine, supprimez-les définitivement, videz la corbeille avec confirmation et envoyez à la corbeille les fichiers supprimés dans RustExplorer. Les suppressions volumineuses s’exécutent en arrière-plan avec une fenêtre modale de progression : pourcentage réel pour une suppression définitive et barre animée pour les déplacements vers la corbeille.
 - **Recherche de mises à jour** — interroge GitHub Releases au plus une fois toutes les 24 heures (mémorisé entre les lancements) et manuellement depuis **Settings** ; la barre latérale affiche **Mise à jour disponible** lorsqu’une version plus récente existe. Détecte les copies portable ou installée, télécharge le fichier correspondant (`rustexplorer.exe` ou `RustExplorer-Setup.exe`), lance l’installateur pour une copie installée ou remplace et relance l’exécutable portable.
 
 ### Téléphones, clés USB et shell
@@ -295,7 +295,7 @@ RustExplorer/
 
 - L’interface est une vue GPUI unique (`FinderView`) divisée en renderers `app/ui/` et logique `app/actions/`.
 - Les listes de dossiers sont lues directement sur le disque ; un watcher léger actualise les dossiers visibles lors de changements externes.
-- Les opérations fichiers, aperçus, rendu PDF, miniatures, compression et détection d’appareils s’exécutent hors du thread UI si nécessaire.
+- Les opérations fichiers, aperçus, rendu PDF, miniatures, compression, suppression (y compris déplacements vers la corbeille et suppressions définitives) et détection d’appareils s’exécutent hors du thread UI si nécessaire.
 
 ## Limitations connues
 

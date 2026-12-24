@@ -86,7 +86,7 @@ Abra um segundo painel com `Ctrl+D`. Cada lado tem suas próprias abas, históri
 - Popup modal de progresso: porcentagem real para ZIP e 7Z, animação indeterminada para RAR/TAR/TAR.GZ.
 - Ferramentas externas rodam ocultas, sem janelas de console.
 - Navegue por arquivos `.zip` como pastas virtuais, extraia tudo ou apenas a seleção e abra arquivos de dentro de um ZIP. Caminhos inseguros são rejeitados.
-- **Lixeira** como aba na barra lateral: navegue pelos itens excluídos de todas as unidades, restaure-os ao local original, exclua permanentemente, esvazie a lixeira com confirmação e envie para a lixeira os arquivos excluídos no RustExplorer.
+- **Lixeira** como aba na barra lateral: navegue pelos itens excluídos de todas as unidades, restaure-os ao local original, exclua permanentemente, esvazie a lixeira com confirmação e envie para a lixeira os arquivos excluídos no RustExplorer. Exclusões grandes rodam em segundo plano com um popup modal de progresso: porcentagem real na exclusão permanente e barra animada ao mover para a lixeira.
 - **Verificação de atualizações** — consulta o GitHub Releases no máximo uma vez a cada 24 horas (persistido entre execuções) e manualmente em **Settings**; a barra lateral mostra **Atualização disponível** quando há uma versão mais recente. Detecta se a cópia é portátil ou instalada, baixa o arquivo correspondente (`rustexplorer.exe` ou `RustExplorer-Setup.exe`), executa o instalador em cópias instaladas ou substitui e reinicia o executável portátil.
 
 ### Celulares, unidades USB e shell
@@ -295,7 +295,7 @@ RustExplorer/
 
 - A interface é uma única view GPUI (`FinderView`) dividida em renderers em `app/ui/` e lógica em `app/actions/`.
 - As listagens de pastas são lidas diretamente do disco; um watcher leve atualiza as pastas visíveis quando há mudanças externas.
-- Operações de arquivos, previews, renderização de PDF, miniaturas, compressão e detecção de dispositivos rodam fora da thread de UI quando necessário.
+- Operações de arquivos, previews, renderização de PDF, miniaturas, compressão, exclusão (incluindo movimentos para a lixeira e exclusões permanentes) e detecção de dispositivos rodam fora da thread de UI quando necessário.
 
 ## Limitações conhecidas
 

@@ -1,11 +1,52 @@
 use super::super::*;
 use super::video_thumbnail::video_thumbnail_visual;
+use std::rc::Rc;
 
 /// Maximum decoded thumbnails kept in memory (128 px textures). Older entries
 /// are evicted LRU-style; they are regenerated from the disk cache when visible again.
 const MAX_THUMBNAIL_CACHE: usize = 192;
 /// Maximum shell icons kept in memory (most are keyed by extension, so this is generous).
 const MAX_ICON_CACHE: usize = 512;
+/// Width of the custom vertical scrollbar hit area and its visible thumb.
+const SCROLLBAR_WIDTH: f32 = 12.0;
+const SCROLLBAR_THUMB_WIDTH: f32 = 6.0;
+const SCROLLBAR_MIN_THUMB: f32 = 28.0;
+
+/// Compute scrollbar thumb geometry for a list viewport.
+/// Returns `(max_scroll, thumb_top, thumb_height)` or `None` when content fits.
+fn scrollbar_metrics(
+    content_height: f32,
+    viewport_height: f32,
+    scroll_top: f32,
+) -> Option<(f32, f32, f32)> {
+    if viewport_height <= 0.0 || content_height <= viewport_height + 0.5 {
+        return None;
+    }
+    let max_scroll = (content_height - viewport_height).max(0.0);
+    let min_thumb = SCROLLBAR_MIN_THUMB.min(viewport_height);
+    let thumb_height =
+        ((viewport_height / content_height) * viewport_height).clamp(min_thumb, viewport_height);
+    let travel = (viewport_height - thumb_height).max(0.0);
+    let scroll_top = scroll_top.clamp(0.0, max_scroll);
+    let thumb_top = if max_scroll > 0.0 {
+        (scroll_top / max_scroll) * travel
+    } else {
+        0.0
+    };
+    Some((max_scroll, thumb_top, thumb_height))
+}
+
+/// Map a pointer Y position to the scrollbar thumb top, clamped to the track.
+fn scrollbar_thumb_top_for_pointer(
+    pointer_y: f32,
+    track_top: f32,
+    track_height: f32,
+    thumb_height: f32,
+    grab_offset: f32,
+) -> f32 {
+    let travel = (track_height - thumb_height).max(0.0);
+    (pointer_y - track_top - grab_offset).clamp(0.0, travel)
+}
 
 impl FinderView {
     pub(crate) fn ensure_icon(
@@ -828,11 +869,12 @@ impl FinderView {
         &mut self,
         is_grid: bool,
         grid_columns: usize,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        if is_grid {
+        let (target, list) = if is_grid {
             let row_count = (self.cached_results.len() + grid_columns - 1) / grid_columns;
-            uniform_list(
+            let list = uniform_list(
                 "left-grid-list",
                 row_count,
                 cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
@@ -846,9 +888,10 @@ impl FinderView {
             .px_2()
             .pt_2()
             .track_scroll(self.left_grid_scroll.clone())
-            .into_any_element()
+            .into_any_element();
+            (ScrollbarTarget::LeftGrid, list)
         } else {
-            uniform_list(
+            let list = uniform_list(
                 "left-file-list",
                 self.cached_results.len(),
                 cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
@@ -860,13 +903,29 @@ impl FinderView {
             .flex_1()
             .min_h(px(0.))
             .track_scroll(self.left_scroll.clone())
+            .into_any_element();
+            (ScrollbarTarget::LeftDetails, list)
+        };
+        let scrollbar = self.render_vertical_scrollbar(target, window, cx);
+        div()
+            .relative()
+            .flex_1()
+            .min_h(px(0.))
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(list)
+            .when_some(scrollbar, |this, bar| this.child(bar))
             .into_any_element()
-        }
     }
 
     /// Virtualized list for the right (dual) pane.
-    pub(crate) fn build_right_list(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        uniform_list(
+    pub(crate) fn build_right_list(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let list = uniform_list(
             "right-file-list",
             self.right_results.len(),
             cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
@@ -878,6 +937,280 @@ impl FinderView {
         .flex_1()
         .min_h(px(0.))
         .track_scroll(self.right_scroll.clone())
-        .into_any_element()
+        .into_any_element();
+        let scrollbar = self.render_vertical_scrollbar(ScrollbarTarget::Right, window, cx);
+        div()
+            .relative()
+            .flex_1()
+            .min_h(px(0.))
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(list)
+            .when_some(scrollbar, |this, bar| this.child(bar))
+            .into_any_element()
+    }
+
+    fn scrollbar_handle_for(&self, target: ScrollbarTarget) -> &UniformListScrollHandle {
+        match target {
+            ScrollbarTarget::LeftDetails => &self.left_scroll,
+            ScrollbarTarget::LeftGrid => &self.left_grid_scroll,
+            ScrollbarTarget::Right => &self.right_scroll,
+        }
+    }
+
+    /// Compute list content/viewport sizes and thumb geometry for `target`.
+    fn scrollbar_geometry(
+        &self,
+        target: ScrollbarTarget,
+        window: &Window,
+    ) -> Option<ScrollbarGeometry> {
+        let viewport_height = window.viewport_size().height / px(1.);
+        let row_height = 26.0f32.max(self.list_icon_size() + 8.0);
+        let (content_height, list_viewport_height) = match target {
+            ScrollbarTarget::LeftDetails => (
+                self.cached_results.len() as f32 * row_height,
+                (viewport_height - TOP_CONTENT_OFFSET - 24.0 - 24.0).max(0.0),
+            ),
+            ScrollbarTarget::LeftGrid => {
+                let columns = self.last_grid_columns.max(1);
+                let rows = (self.cached_results.len() + columns - 1) / columns;
+                let (_, card_height) = self.grid_card_size();
+                (
+                    rows as f32 * (card_height + 8.0) + 8.0,
+                    (viewport_height - TOP_CONTENT_OFFSET - 24.0).max(0.0),
+                )
+            }
+            ScrollbarTarget::Right => (
+                self.right_results.len() as f32 * row_height,
+                (viewport_height - TOP_CONTENT_OFFSET - 24.0 - 28.0 - 24.0).max(0.0),
+            ),
+        };
+        let offset_y = self
+            .scrollbar_handle_for(target)
+            .0
+            .borrow()
+            .base_handle
+            .offset()
+            .y
+            / px(1.);
+        let (max_scroll, thumb_top, thumb_height) =
+            scrollbar_metrics(content_height, list_viewport_height, -offset_y)?;
+        Some(ScrollbarGeometry {
+            max_scroll,
+            thumb_top,
+            thumb_height,
+        })
+    }
+
+    fn set_scrollbar_scroll_top(&self, target: ScrollbarTarget, scroll_top: f32) {
+        let handle = self.scrollbar_handle_for(target);
+        let state = handle.0.borrow();
+        let current = state.base_handle.offset();
+        state
+            .base_handle
+            .set_offset(gpui::point(current.x, px(-scroll_top.max(0.0))));
+    }
+
+    pub(crate) fn begin_scrollbar_drag(
+        &mut self,
+        target: ScrollbarTarget,
+        pointer: gpui::Point<gpui::Pixels>,
+        track_bounds_slot: &Rc<std::cell::RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bounds) = track_bounds_slot.borrow().clone() else {
+            return;
+        };
+        let Some(geometry) = self.scrollbar_geometry(target, window) else {
+            return;
+        };
+        let track_top = bounds.origin.y / px(1.);
+        let track_height = bounds.size.height / px(1.);
+        let pointer_y = pointer.y / px(1.);
+        let local_y = (pointer_y - track_top).clamp(0.0, track_height);
+        let thumb_height = geometry.thumb_height.min(track_height);
+        let on_thumb =
+            local_y >= geometry.thumb_top && local_y <= geometry.thumb_top + thumb_height;
+        let grab_offset = if on_thumb {
+            local_y - geometry.thumb_top
+        } else {
+            let grab_offset = thumb_height / 2.0;
+            let thumb_top = scrollbar_thumb_top_for_pointer(
+                pointer_y,
+                track_top,
+                track_height,
+                thumb_height,
+                grab_offset,
+            );
+            let travel = (track_height - thumb_height).max(0.0);
+            let fraction = if travel > 0.0 {
+                thumb_top / travel
+            } else {
+                0.0
+            };
+            self.set_scrollbar_scroll_top(target, fraction * geometry.max_scroll);
+            grab_offset
+        };
+        self.scrollbar_drag = Some(ScrollbarDragState {
+            target,
+            track_bounds: bounds,
+            thumb_height,
+            grab_offset,
+            max_scroll: geometry.max_scroll,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn update_scrollbar_drag(
+        &mut self,
+        position: gpui::Point<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(drag) = self.scrollbar_drag.as_ref() else {
+            return;
+        };
+        let target = drag.target;
+        let track_top = drag.track_bounds.origin.y / px(1.);
+        let track_height = drag.track_bounds.size.height / px(1.);
+        let thumb_height = drag.thumb_height;
+        let grab_offset = drag.grab_offset;
+        let max_scroll = drag.max_scroll;
+        let thumb_top = scrollbar_thumb_top_for_pointer(
+            position.y / px(1.),
+            track_top,
+            track_height,
+            thumb_height,
+            grab_offset,
+        );
+        let travel = (track_height - thumb_height).max(0.0);
+        let fraction = if travel > 0.0 {
+            thumb_top / travel
+        } else {
+            0.0
+        };
+        self.set_scrollbar_scroll_top(target, fraction * max_scroll);
+        cx.notify();
+    }
+
+    fn render_vertical_scrollbar(
+        &self,
+        target: ScrollbarTarget,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let Some(geometry) = self.scrollbar_geometry(target, window) else {
+            *self.scrollbar_track_bounds[target.index()].borrow_mut() = None;
+            return None;
+        };
+        let theme = self.theme;
+        let active = self
+            .scrollbar_drag
+            .as_ref()
+            .is_some_and(|drag| drag.target == target);
+        let bounds_slot = Rc::clone(&self.scrollbar_track_bounds[target.index()]);
+        let canvas_slot = Rc::clone(&bounds_slot);
+        let drag_slot = Rc::clone(&bounds_slot);
+        let thumb_color = if active {
+            theme.scrollbar_hover
+        } else {
+            theme.scrollbar
+        };
+        let thumb_height = geometry.thumb_height;
+        Some(
+            div()
+                .id(gpui::ElementId::Name(
+                    format!("vscroll-{}", target.index()).into(),
+                ))
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(SCROLLBAR_WIDTH))
+                .cursor_pointer()
+                .bg(if active {
+                    theme.hover_bg
+                } else {
+                    gpui::rgba(0x00000000)
+                })
+                .hover(|style| style.bg(theme.hover_bg))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        window.focus(&this.focus_handle);
+                        cx.stop_propagation();
+                        this.begin_scrollbar_drag(target, event.position, &drag_slot, window, cx);
+                    }),
+                )
+                .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| {
+                    cx.stop_propagation();
+                })
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(geometry.thumb_top))
+                        .left(px((SCROLLBAR_WIDTH - SCROLLBAR_THUMB_WIDTH) / 2.0))
+                        .w(px(SCROLLBAR_THUMB_WIDTH))
+                        .h(px(thumb_height))
+                        .rounded(px(3.))
+                        .bg(thumb_color)
+                        .when(!active, |this| {
+                            this.hover(|style| style.bg(theme.scrollbar_hover))
+                        }),
+                )
+                .child(
+                    gpui::canvas(
+                        move |bounds, _window, _cx| {
+                            *canvas_slot.borrow_mut() = Some(bounds);
+                        },
+                        |_bounds, _state, _window, _cx| {},
+                    )
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w_full()
+                    .h_full(),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod scrollbar_tests {
+    use super::*;
+
+    #[test]
+    fn scrollbar_metrics_track_overflow_and_clamp_thumb() {
+        assert!(scrollbar_metrics(200.0, 200.0, 0.0).is_none());
+        let (max_scroll, thumb_top, thumb_height) = scrollbar_metrics(1000.0, 200.0, 0.0).unwrap();
+        assert_eq!(max_scroll, 800.0);
+        assert_eq!(thumb_height, 40.0);
+        assert_eq!(thumb_top, 0.0);
+
+        let (_, thumb_top, _) = scrollbar_metrics(1000.0, 200.0, 400.0).unwrap();
+        assert_eq!(thumb_top, 80.0);
+        let (_, thumb_top, _) = scrollbar_metrics(1000.0, 200.0, 5000.0).unwrap();
+        assert_eq!(thumb_top, 160.0);
+
+        let (_, _, thumb_height) = scrollbar_metrics(100_000.0, 200.0, 0.0).unwrap();
+        assert_eq!(thumb_height, SCROLLBAR_MIN_THUMB);
+    }
+
+    #[test]
+    fn scrollbar_pointer_mapping_clamps_to_track() {
+        assert_eq!(
+            scrollbar_thumb_top_for_pointer(50.0, 20.0, 200.0, 40.0, 10.0),
+            20.0
+        );
+        assert_eq!(
+            scrollbar_thumb_top_for_pointer(0.0, 20.0, 200.0, 40.0, 10.0),
+            0.0
+        );
+        assert_eq!(
+            scrollbar_thumb_top_for_pointer(500.0, 20.0, 200.0, 40.0, 10.0),
+            160.0
+        );
     }
 }

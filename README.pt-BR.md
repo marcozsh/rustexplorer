@@ -43,7 +43,7 @@ RustExplorer é uma alternativa rápida e nativa ao Explorador de Arquivos do Wi
 - **Celulares e USB** — detecta celulares e armazenamento MTP ao conectar e os navega dentro do app: visualizar, copiar, mover, renomear, excluir, criar pastas e arrastar e soltar entre PC e celular.
 - **Quick Look com Espaço** — painel de visualização redimensionável para imagens, pôsteres de vídeos, PDFs paginados, texto, detalhes de pastas e metadados.
 - **Miniaturas de vídeo** — carrega um quadro de pôster para vídeos pelo Windows Shell e sobrepõe o ícone do reprodutor associado no canto, com moldura de filme estilo Explorador na grade e a mesma visualização no Quick Look.
-- **Navegação e organização** — abas, histórico, barra de endereço editável, busca difusa com filtros `ext:`, `size:` e `type:`, busca de conteúdo, tags coloridas, renomeação em massa, nomes únicos ao copiar e desfazer/refazer básico.
+- **Navegação e organização** — abas, histórico, barra de endereço editável, busca difusa com filtros `ext:`, `size:` e `type:`, busca de conteúdo, tags coloridas, renomeação em massa, nomes únicos ao copiar, desfazer/refazer básico e barras de rolagem verticais arrastáveis nas listas de arquivos.
 - **Arrastar e soltar completo** — dentro do app, entre painéis, sobre favoritos da barra lateral, de e para outros aplicativos com OLE nativo e entre PC e celular.
 - **Interface GPU nativa** — janela sem moldura no GPUI com fontes e ícones do Windows 11, temas **Light / Dark / System**, visualizações Details e Large icons, zoom com `Ctrl+roda` e aba Settings para tema e pasta inicial.
 - **Portátil ou instalado** — execute o único `.exe` sem instalar nada ou use o instalador opcional por usuário com atalhos, integração com o Explorador e desinstalador limpo.

@@ -192,6 +192,10 @@ pub(crate) struct FinderView {
     left_scroll: UniformListScrollHandle,
     left_grid_scroll: UniformListScrollHandle,
     right_scroll: UniformListScrollHandle,
+    // Captured bounds of the custom vertical scrollbar tracks (left details/grid, right)
+    scrollbar_track_bounds:
+        [std::rc::Rc<std::cell::RefCell<Option<gpui::Bounds<gpui::Pixels>>>>; 3],
+    scrollbar_drag: Option<ScrollbarDragState>,
 
     // Icons & image thumbnails
     icon_cache: HashMap<String, Option<Arc<RenderImage>>>,
@@ -425,6 +429,12 @@ impl FinderView {
             left_scroll: UniformListScrollHandle::new(),
             left_grid_scroll: UniformListScrollHandle::new(),
             right_scroll: UniformListScrollHandle::new(),
+            scrollbar_track_bounds: [
+                std::rc::Rc::new(std::cell::RefCell::new(None)),
+                std::rc::Rc::new(std::cell::RefCell::new(None)),
+                std::rc::Rc::new(std::cell::RefCell::new(None)),
+            ],
+            scrollbar_drag: None,
             icon_cache: HashMap::new(),
             thumb_cache: HashMap::new(),
             pending_drop_images: Vec::new(),

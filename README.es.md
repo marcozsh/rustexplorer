@@ -86,7 +86,7 @@ Abre un segundo panel con `Ctrl+D`. Cada lado tiene sus propias pestañas, histo
 - Popup modal de progreso: porcentaje real para ZIP y 7Z, animación indeterminada para RAR/TAR/TAR.GZ.
 - Las herramientas externas se ejecutan ocultas, sin ventanas de consola.
 - Navega archivos `.zip` como carpetas virtuales, extrae todo o solo la selección y abre archivos desde dentro de un ZIP. Las rutas inseguras se rechazan.
-- **Papelera de reciclaje** como pestaña en la barra lateral: explora los elementos eliminados de todas las unidades, restáuralos a su ubicación original, elimínalos permanentemente, vacía la papelera con confirmación y envía a la papelera los archivos eliminados en RustExplorer.
+- **Papelera de reciclaje** como pestaña en la barra lateral: explora los elementos eliminados de todas las unidades, restáuralos a su ubicación original, elimínalos permanentemente, vacía la papelera con confirmación y envía a la papelera los archivos eliminados en RustExplorer. Las eliminaciones grandes se ejecutan en segundo plano con un popup modal de progreso: porcentaje real al eliminar permanentemente y barra animada al mover a la papelera.
 - **Comprobación de actualizaciones** — consulta GitHub Releases como máximo una vez cada 24 horas (persistido entre inicios) y manualmente desde **Settings**; la barra lateral muestra **Actualización disponible** cuando hay una versión nueva. Detecta si la copia es portátil o instalada, descarga el archivo correspondiente (`rustexplorer.exe` o `RustExplorer-Setup.exe`), ejecuta el instalador en copias instaladas o reemplaza y reinicia el ejecutable portátil.
 
 ### Teléfonos, unidades USB y shell
@@ -295,7 +295,7 @@ RustExplorer/
 
 - La interfaz es una única vista GPUI (`FinderView`) dividida en renderers en `app/ui/` y lógica en `app/actions/`.
 - Los listados se leen directamente del disco; un watcher ligero actualiza las carpetas visibles cuando hay cambios externos.
-- Las operaciones de archivos, previews, renderizado de PDF, miniaturas, compresión y detección de dispositivos se ejecutan fuera del hilo de UI cuando hace falta.
+- Las operaciones de archivos, previews, renderizado de PDF, miniaturas, compresión, eliminación (incluidos movimientos a la papelera y borrados permanentes) y detección de dispositivos se ejecutan fuera del hilo de UI cuando hace falta.
 
 ## Limitaciones conocidas
 

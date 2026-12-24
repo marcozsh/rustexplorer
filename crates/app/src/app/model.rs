@@ -1,4 +1,5 @@
 use super::*;
+use crate::progress::TaskProgress;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 pub(crate) enum ThumbState {
@@ -529,11 +530,42 @@ pub(crate) struct ContextMenuState {
     pub(crate) compress_submenu_y: f32,
 }
 
-pub(crate) struct CompressDialogState {
+pub(crate) struct ProgressDialogState {
     pub(crate) title: String,
     pub(crate) detail: String,
-    pub(crate) progress: Arc<archive::CompressProgress>,
+    pub(crate) progress: Arc<TaskProgress>,
     pub(crate) started: std::time::Instant,
+    pub(crate) visible_after: std::time::Instant,
+}
+
+impl ProgressDialogState {
+    pub(crate) fn immediate(title: String, detail: String, progress: Arc<TaskProgress>) -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            title,
+            detail,
+            progress,
+            started: now,
+            visible_after: now,
+        }
+    }
+
+    /// Delay showing the dialog slightly so very fast operations do not flash
+    /// a modal over the window.
+    pub(crate) fn delayed(title: String, detail: String, progress: Arc<TaskProgress>) -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            title,
+            detail,
+            progress,
+            started: now,
+            visible_after: now + std::time::Duration::from_millis(150),
+        }
+    }
+
+    pub(crate) fn is_visible(&self) -> bool {
+        std::time::Instant::now() >= self.visible_after
+    }
 }
 
 impl Default for ContextMenuState {

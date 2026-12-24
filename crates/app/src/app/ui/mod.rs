@@ -104,6 +104,7 @@ impl Render for FinderView {
         } else {
             Some(self.render_overlays(window, cx))
         };
+        let progress_overlay = self.render_progress_dialog();
 
         div()
             .size_full()
@@ -257,5 +258,7 @@ impl Render for FinderView {
             // ─── Floating overlays (drag feedback, menus, dialogs) ───
             .children(overlays.unwrap())
             })
+            // Modal progress popup is rendered above special pages too.
+            .when_some(progress_overlay, |this, overlay| this.child(overlay))
     }
 }

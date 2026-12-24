@@ -86,7 +86,7 @@ Nur sichtbare Zeilen werden gerendert. RustExplorer liest Ordner direkt von der 
 - Modaler Fortschrittsdialog: echte Prozentanzeige für ZIP und 7Z, unbestimmte Animation für RAR/TAR/TAR.GZ.
 - Externe Werkzeuge laufen verborgen – ohne Konsolenfenster.
 - `.zip`-Dateien als virtuelle Ordner durchsuchen, alles oder nur die Auswahl entpacken und Dateien aus einem Archiv öffnen. Unsichere Pfade werden abgelehnt.
-- **Papierkorb** als Tab in der Seitenleiste: Gelöschte Elemente aller Laufwerke durchsuchen, an ihren ursprünglichen Ort wiederherstellen, endgültig löschen, den Papierkorb mit Bestätigung leeren und in RustExplorer gelöschte Dateien in den Papierkorb verschieben.
+- **Papierkorb** als Tab in der Seitenleiste: Gelöschte Elemente aller Laufwerke durchsuchen, an ihren ursprünglichen Ort wiederherstellen, endgültig löschen, den Papierkorb mit Bestätigung leeren und in RustExplorer gelöschte Dateien in den Papierkorb verschieben. Große Löschvorgänge laufen im Hintergrund mit einem modalen Fortschrittsfenster: echter Prozentwert beim endgültigen Löschen und animierter Balken beim Verschieben in den Papierkorb.
 - **Update-Prüfung** — fragt GitHub Releases höchstens einmal alle 24 Stunden ab (zwischen Starts gespeichert) und manuell über **Settings**; in der Seitenleiste erscheint **Update verfügbar**, wenn eine neuere Version existiert. Erkennt Portable- oder installierte Versionen, lädt die passende Datei (`rustexplorer.exe` oder `RustExplorer-Setup.exe`), startet den Installer für installierte Kopien oder ersetzt und startet die portable ausführbare Datei neu.
 
 ### Telefone, USB-Laufwerke und Shell
@@ -295,7 +295,7 @@ RustExplorer/
 
 - Die Oberfläche ist eine einzelne GPUI-View (`FinderView`), getrennt in Renderer unter `app/ui/` und Logik unter `app/actions/`.
 - Ordnerlisten werden direkt von der Festplatte gelesen; ein leichter Watcher aktualisiert die sichtbaren Ordner bei externen Änderungen.
-- Dateioperationen, Vorschauen, PDF-Rendering, Vorschaubilder, Archivierung und Geräteerkennung laufen bei Bedarf außerhalb des UI-Threads.
+- Dateioperationen, Vorschauen, PDF-Rendering, Vorschaubilder, Archivierung, Löschvorgänge (einschließlich Verschieben in den Papierkorb und endgültiges Löschen) und Geräteerkennung laufen bei Bedarf außerhalb des UI-Threads.
 
 ## Bekannte Einschränkungen
 

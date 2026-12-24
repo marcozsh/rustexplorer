@@ -87,12 +87,12 @@ impl Render for FinderView {
         let left_list = if is_special_page {
             None
         } else {
-            Some(self.build_left_list(is_grid, grid_columns, cx))
+            Some(self.build_left_list(is_grid, grid_columns, window, cx))
         };
         let right_list = if is_special_page {
             None
         } else {
-            Some(self.build_right_list(cx))
+            Some(self.build_right_list(window, cx))
         };
         let preview_elements = if is_special_page {
             None

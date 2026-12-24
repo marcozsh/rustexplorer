@@ -96,6 +96,39 @@ pub(crate) struct MarqueeState {
     pub(crate) dragging: bool,
 }
 
+/// Which file list owns a custom vertical scrollbar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScrollbarTarget {
+    LeftDetails,
+    LeftGrid,
+    Right,
+}
+
+impl ScrollbarTarget {
+    pub(crate) fn index(self) -> usize {
+        match self {
+            Self::LeftDetails => 0,
+            Self::LeftGrid => 1,
+            Self::Right => 2,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ScrollbarGeometry {
+    pub(crate) max_scroll: f32,
+    pub(crate) thumb_top: f32,
+    pub(crate) thumb_height: f32,
+}
+
+pub(crate) struct ScrollbarDragState {
+    pub(crate) target: ScrollbarTarget,
+    pub(crate) track_bounds: gpui::Bounds<gpui::Pixels>,
+    pub(crate) thumb_height: f32,
+    pub(crate) grab_offset: f32,
+    pub(crate) max_scroll: f32,
+}
+
 #[derive(Clone)]
 pub(crate) struct FolderDragState {
     pub(crate) path: String,

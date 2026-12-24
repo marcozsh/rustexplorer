@@ -1,5 +1,7 @@
 use super::super::*;
 use super::widgets::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 impl FinderView {
     /// Explorer-style top bar: tab strip (serves as custom title bar), navigation/address/search
@@ -183,6 +185,7 @@ impl FinderView {
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         if self.is_settings_tab() || self.is_recycle_bin_tab() {
+            self.breadcrumb_drop_zones = Rc::new(RefCell::new(Vec::new()));
             let is_maximized = window.is_maximized();
             return div()
                 .flex()
@@ -260,6 +263,19 @@ impl FinderView {
             Location::Settings | Location::RecycleBin => false,
         };
         let breadcrumb_parts = build_breadcrumb_parts(&self.current_location());
+        let drop_zone_count = if address_editing {
+            0
+        } else {
+            breadcrumb_parts.len()
+        };
+        let drop_zones: Rc<RefCell<Vec<Option<BreadcrumbDropZone>>>> =
+            Rc::new(RefCell::new(vec![None; drop_zone_count]));
+        self.breadcrumb_drop_zones = Rc::clone(&drop_zones);
+        let breadcrumb_drop_hover = self
+            .file_drag
+            .as_ref()
+            .filter(|drag| drag.dragging)
+            .and_then(|drag| drag.hover.clone());
 
         div()
             .flex()
@@ -392,12 +408,36 @@ impl FinderView {
                                         let is_last = i == breadcrumb_parts.len() - 1;
                                         let label = part.label.clone();
                                         let target = part.target.clone();
+                                        let zone_target = part.target.clone();
+                                        let zone_label = part.label.clone();
+                                        let zones_for_crumb = Rc::clone(&drop_zones);
+                                        let is_drop_hover =
+                                            match (&breadcrumb_drop_hover, &part.target) {
+                                                (
+                                                    Some(DropDestination::Breadcrumb {
+                                                        folder: DropFolder::Local(folder),
+                                                        ..
+                                                    }),
+                                                    Location::Fs(path),
+                                                ) => folder == path,
+                                                (
+                                                    Some(DropDestination::Breadcrumb {
+                                                        folder: DropFolder::Shell { pidl, .. },
+                                                        ..
+                                                    }),
+                                                    Location::Shell { crumbs },
+                                                ) => crumbs
+                                                    .last()
+                                                    .is_some_and(|crumb| &crumb.pidl == pidl),
+                                                _ => false,
+                                            };
                                         div()
                                             .flex_shrink_0()
                                             .flex()
                                             .items_center()
                                             .child(
                                                 div()
+                                                    .relative()
                                                     .id(gpui::ElementId::Name(
                                                         format!("breadcrumb_{}", i).into(),
                                                     ))
@@ -411,6 +451,10 @@ impl FinderView {
                                                         theme.chrome_text_dim
                                                     })
                                                     .hover(|s| s.bg(theme.hover_bg))
+                                                    .when(is_drop_hover, |this| {
+                                                        this.bg(theme.selection_bg)
+                                                            .text_color(theme.accent_bright)
+                                                    })
                                                     .when(is_last, |this| this.cursor_text())
                                                     .when(!is_last, |this| this.cursor_pointer())
                                                     .on_mouse_down(
@@ -433,7 +477,32 @@ impl FinderView {
                                                             },
                                                         ),
                                                     )
-                                                    .child(label),
+                                                    .child(label)
+                                                    .child(
+                                                        gpui::canvas(
+                                                            move |bounds, _window, _cx| {
+                                                                if let Some(slot) = zones_for_crumb
+                                                                    .borrow_mut()
+                                                                    .get_mut(i)
+                                                                {
+                                                                    *slot =
+                                                                        Some(BreadcrumbDropZone {
+                                                                            target: zone_target
+                                                                                .clone(),
+                                                                            label: zone_label
+                                                                                .clone(),
+                                                                            bounds,
+                                                                        });
+                                                                }
+                                                            },
+                                                            |_bounds, _state, _window, _cx| {},
+                                                        )
+                                                        .absolute()
+                                                        .top_0()
+                                                        .left_0()
+                                                        .w_full()
+                                                        .h_full(),
+                                                    ),
                                             )
                                             .when(!is_last, |this| {
                                                 this.child(

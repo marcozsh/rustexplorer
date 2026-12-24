@@ -1,5 +1,7 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -105,6 +107,9 @@ pub(crate) struct FinderView {
     settings_error: Option<String>,
     /// Last non-settings location, used when opening a new tab from Settings.
     last_browsing_location: Location,
+
+    // Address-bar breadcrumb drop zones (updated during top-bar render)
+    breadcrumb_drop_zones: Rc<RefCell<Vec<Option<BreadcrumbDropZone>>>>,
 
     // Recycle Bin tab
     recycle_items: Vec<RecycleBinEntry>,
@@ -378,6 +383,7 @@ impl FinderView {
             settings_start_edit: None,
             settings_error: None,
             last_browsing_location: initial_location,
+            breadcrumb_drop_zones: Rc::new(RefCell::new(Vec::new())),
             recycle_items: Vec::new(),
             recycle_selected: HashSet::new(),
             recycle_error: None,

@@ -138,6 +138,15 @@ pub(crate) enum DropFolder {
     Shell { target: String, pidl: Vec<u8> },
 }
 
+/// Captured screen-space bounds of an address-bar breadcrumb segment, used to
+/// resolve drops onto ancestor folders while dragging.
+#[derive(Clone)]
+pub(crate) struct BreadcrumbDropZone {
+    pub(crate) target: Location,
+    pub(crate) label: String,
+    pub(crate) bounds: gpui::Bounds<gpui::Pixels>,
+}
+
 /// Resolved drop location under the pointer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DropDestination {
@@ -145,6 +154,8 @@ pub(crate) enum DropDestination {
     Folder(PathBuf),
     /// A folder row/card inside a portable device (MTP phone, etc.).
     ShellFolder { target: String, pidl: Vec<u8> },
+    /// An address-bar breadcrumb segment: drop into this ancestor location.
+    Breadcrumb { folder: DropFolder, label: String },
     /// Empty area of a file pane (left or right): drop into that pane's current folder.
     Pane(ActivePane),
     /// A sidebar favorite row (index into `favorites`).

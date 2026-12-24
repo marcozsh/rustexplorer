@@ -5,8 +5,9 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+
+use crate::progress::TaskProgress;
 
 use rustexplorer_common::{EntryKind, FileEntry};
 use zip::write::SimpleFileOptions;
@@ -170,46 +171,6 @@ impl CompressFormat {
     }
 }
 
-/// Thread-safe progress state shared between a compression worker and the UI.
-/// `percent == None` means indeterminate (animated progress bar).
-pub struct CompressProgress {
-    value: AtomicU32,
-}
-
-impl CompressProgress {
-    const INDETERMINATE: u32 = u32::MAX;
-
-    pub fn new() -> Self {
-        Self {
-            value: AtomicU32::new(Self::INDETERMINATE),
-        }
-    }
-
-    pub fn indeterminate(&self) {
-        self.value.store(Self::INDETERMINATE, Ordering::Relaxed);
-    }
-
-    pub fn set_percent(&self, fraction: f32) {
-        let scaled = (fraction.clamp(0.0, 1.0) * 1000.0).round() as u32;
-        self.value.store(scaled.min(1000), Ordering::Relaxed);
-    }
-
-    pub fn percent(&self) -> Option<f32> {
-        let value = self.value.load(Ordering::Relaxed);
-        if value == Self::INDETERMINATE {
-            None
-        } else {
-            Some(value as f32 / 1000.0)
-        }
-    }
-}
-
-impl Default for CompressProgress {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(target_os = "windows")]
 fn hide_console(command: &mut Command) {
     use std::os::windows::process::CommandExt;
@@ -336,7 +297,7 @@ fn add_zip_path(
     path: &Path,
     archive_name: &str,
     options: SimpleFileOptions,
-    progress: &CompressProgress,
+    progress: &TaskProgress,
     bytes_done: &mut u64,
     total_bytes: u64,
 ) -> Result<(), String> {
@@ -422,7 +383,7 @@ fn total_source_bytes(sources: &[PathBuf]) -> u64 {
 fn compress_zip(
     sources: &[PathBuf],
     archive_path: &Path,
-    progress: &CompressProgress,
+    progress: &TaskProgress,
 ) -> Result<(), String> {
     let total_bytes = total_source_bytes(sources);
     if total_bytes > 0 {
@@ -465,7 +426,7 @@ fn relative_arg(source: &Path, parent: &Path) -> PathBuf {
         .unwrap_or_else(|_| source.to_path_buf())
 }
 
-fn parse_percentages(chunk: &str, pending: &mut String, progress: &CompressProgress) {
+fn parse_percentages(chunk: &str, pending: &mut String, progress: &TaskProgress) {
     pending.push_str(chunk);
     while let Some(position) = pending.find('%') {
         let prefix = pending[..position].to_string();
@@ -494,7 +455,7 @@ fn run_external_command(
     mut command: Command,
     program: &str,
     track_percent: bool,
-    progress: &Arc<CompressProgress>,
+    progress: &Arc<TaskProgress>,
 ) -> Result<(), String> {
     hide_console(&mut command);
     command
@@ -580,7 +541,7 @@ fn compress_7zip(
     sources: &[PathBuf],
     parent: &Path,
     archive_path: &Path,
-    progress: &Arc<CompressProgress>,
+    progress: &Arc<TaskProgress>,
 ) -> Result<(), String> {
     let seven_zip = find_7zip_cli().ok_or_else(|| "7-Zip is not installed".to_string())?;
     let archive_name = archive_path
@@ -605,7 +566,7 @@ fn compress_rar(
     sources: &[PathBuf],
     parent: &Path,
     archive_path: &Path,
-    progress: &Arc<CompressProgress>,
+    progress: &Arc<TaskProgress>,
 ) -> Result<(), String> {
     let rar = find_rar_cli().ok_or_else(|| "WinRAR is not installed".to_string())?;
     let archive_name = archive_path
@@ -630,7 +591,7 @@ fn compress_tar(
     parent: &Path,
     archive_path: &Path,
     gzip: bool,
-    progress: &Arc<CompressProgress>,
+    progress: &Arc<TaskProgress>,
 ) -> Result<(), String> {
     let tar = find_tar_cli().ok_or_else(|| "tar.exe is not available".to_string())?;
     let archive_name = archive_path
@@ -654,7 +615,7 @@ pub fn compress_paths_with_progress(
     sources: &[PathBuf],
     destination_dir: &Path,
     format: CompressFormat,
-    progress: &Arc<CompressProgress>,
+    progress: &Arc<TaskProgress>,
 ) -> Result<PathBuf, String> {
     if sources.is_empty() {
         return Err("No items selected to compress".to_string());
@@ -1021,7 +982,7 @@ mod tests {
         let sources = vec![base.join("hello.txt"), base.join("sub")];
 
         for format in formats {
-            let progress = Arc::new(CompressProgress::new());
+            let progress = Arc::new(TaskProgress::new());
             let archive = compress_paths_with_progress(&sources, &base, format, &progress)
                 .unwrap_or_else(|error| panic!("{:?} failed: {}", format, error));
             assert!(
@@ -1035,7 +996,7 @@ mod tests {
         }
 
         let zip_path = {
-            let progress = Arc::new(CompressProgress::new());
+            let progress = Arc::new(TaskProgress::new());
             compress_paths_with_progress(&sources, &base, CompressFormat::Zip, &progress).unwrap()
         };
         let names: Vec<String> = read_zip_directory(&zip_path, "")

@@ -1,5 +1,7 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -106,6 +108,9 @@ pub(crate) struct FinderView {
     /// Last non-settings location, used when opening a new tab from Settings.
     last_browsing_location: Location,
 
+    // Address-bar breadcrumb drop zones (updated during top-bar render)
+    breadcrumb_drop_zones: Rc<RefCell<Vec<Option<BreadcrumbDropZone>>>>,
+
     // Recycle Bin tab
     recycle_items: Vec<RecycleBinEntry>,
     recycle_selected: HashSet<String>,
@@ -179,8 +184,8 @@ pub(crate) struct FinderView {
     // Tags
     tag_store: TagStore,
 
-    // Compress progress dialog (modal while an archive is being created)
-    compress_dialog: Option<CompressDialogState>,
+    // Progress dialog (modal while compressing or deleting)
+    progress_dialog: Option<ProgressDialogState>,
 
     // Bulk rename
     bulk_rename: BulkRenameState,
@@ -192,6 +197,10 @@ pub(crate) struct FinderView {
     left_scroll: UniformListScrollHandle,
     left_grid_scroll: UniformListScrollHandle,
     right_scroll: UniformListScrollHandle,
+    // Captured bounds of the custom vertical scrollbar tracks (left details/grid, right)
+    scrollbar_track_bounds:
+        [std::rc::Rc<std::cell::RefCell<Option<gpui::Bounds<gpui::Pixels>>>>; 3],
+    scrollbar_drag: Option<ScrollbarDragState>,
 
     // Icons & image thumbnails
     icon_cache: HashMap<String, Option<Arc<RenderImage>>>,
@@ -378,6 +387,7 @@ impl FinderView {
             settings_start_edit: None,
             settings_error: None,
             last_browsing_location: initial_location,
+            breadcrumb_drop_zones: Rc::new(RefCell::new(Vec::new())),
             recycle_items: Vec::new(),
             recycle_selected: HashSet::new(),
             recycle_error: None,
@@ -419,12 +429,18 @@ impl FinderView {
             pdf_page_count: 0,
             undo_stack: UndoStack::default(),
             tag_store,
-            compress_dialog: None,
+            progress_dialog: None,
             bulk_rename: BulkRenameState::default(),
             content_search: ContentSearchState::default(),
             left_scroll: UniformListScrollHandle::new(),
             left_grid_scroll: UniformListScrollHandle::new(),
             right_scroll: UniformListScrollHandle::new(),
+            scrollbar_track_bounds: [
+                std::rc::Rc::new(std::cell::RefCell::new(None)),
+                std::rc::Rc::new(std::cell::RefCell::new(None)),
+                std::rc::Rc::new(std::cell::RefCell::new(None)),
+            ],
+            scrollbar_drag: None,
             icon_cache: HashMap::new(),
             thumb_cache: HashMap::new(),
             pending_drop_images: Vec::new(),

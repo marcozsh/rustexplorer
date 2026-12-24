@@ -43,8 +43,8 @@ RustExplorer é uma alternativa rápida e nativa ao Explorador de Arquivos do Wi
 - **Celulares e USB** — detecta celulares e armazenamento MTP ao conectar e os navega dentro do app: visualizar, copiar, mover, renomear, excluir, criar pastas e arrastar e soltar entre PC e celular.
 - **Quick Look com Espaço** — painel de visualização redimensionável para imagens, pôsteres de vídeos, PDFs paginados, texto, detalhes de pastas e metadados.
 - **Miniaturas de vídeo** — carrega um quadro de pôster para vídeos pelo Windows Shell e sobrepõe o ícone do reprodutor associado no canto, com moldura de filme estilo Explorador na grade e a mesma visualização no Quick Look.
-- **Navegação e organização** — abas, histórico, barra de endereço editável, busca difusa com filtros `ext:`, `size:` e `type:`, busca de conteúdo, tags coloridas, renomeação em massa, nomes únicos ao copiar e desfazer/refazer básico.
-- **Arrastar e soltar completo** — dentro do app, entre painéis, sobre favoritos da barra lateral, de e para outros aplicativos com OLE nativo e entre PC e celular.
+- **Navegação e organização** — abas, histórico, barra de endereço editável, busca difusa com filtros `ext:`, `size:` e `type:`, busca de conteúdo, tags coloridas, renomeação em massa, nomes únicos ao copiar, desfazer/refazer básico e barras de rolagem verticais arrastáveis nas listas de arquivos.
+- **Arrastar e soltar completo** — dentro do app, entre painéis, sobre favoritos da barra lateral ou segmentos anteriores do caminho na barra de endereço, de e para outros aplicativos com OLE nativo e entre PC e celular.
 - **Interface GPU nativa** — janela sem moldura no GPUI com fontes e ícones do Windows 11, temas **Light / Dark / System**, visualizações Details e Large icons, zoom com `Ctrl+roda` e aba Settings para tema e pasta inicial.
 - **Portátil ou instalado** — execute o único `.exe` sem instalar nada ou use o instalador opcional por usuário com atalhos, integração com o Explorador e desinstalador limpo.
 - **Código aberto (MIT)** — escrito em Rust, fácil de inspecionar, auditar e estender.
@@ -86,7 +86,7 @@ Abra um segundo painel com `Ctrl+D`. Cada lado tem suas próprias abas, históri
 - Popup modal de progresso: porcentagem real para ZIP e 7Z, animação indeterminada para RAR/TAR/TAR.GZ.
 - Ferramentas externas rodam ocultas, sem janelas de console.
 - Navegue por arquivos `.zip` como pastas virtuais, extraia tudo ou apenas a seleção e abra arquivos de dentro de um ZIP. Caminhos inseguros são rejeitados.
-- **Lixeira** como aba na barra lateral: navegue pelos itens excluídos de todas as unidades, restaure-os ao local original, exclua permanentemente, esvazie a lixeira com confirmação e envie para a lixeira os arquivos excluídos no RustExplorer.
+- **Lixeira** como aba na barra lateral: navegue pelos itens excluídos de todas as unidades, restaure-os ao local original, exclua permanentemente, esvazie a lixeira com confirmação e envie para a lixeira os arquivos excluídos no RustExplorer. Exclusões grandes rodam em segundo plano com um popup modal de progresso: porcentagem real na exclusão permanente e barra animada ao mover para a lixeira.
 - **Verificação de atualizações** — consulta o GitHub Releases no máximo uma vez a cada 24 horas (persistido entre execuções) e manualmente em **Settings**; a barra lateral mostra **Atualização disponível** quando há uma versão mais recente. Detecta se a cópia é portátil ou instalada, baixa o arquivo correspondente (`rustexplorer.exe` ou `RustExplorer-Setup.exe`), executa o instalador em cópias instaladas ou substitui e reinicia o executável portátil.
 
 ### Celulares, unidades USB e shell
@@ -295,7 +295,7 @@ RustExplorer/
 
 - A interface é uma única view GPUI (`FinderView`) dividida em renderers em `app/ui/` e lógica em `app/actions/`.
 - As listagens de pastas são lidas diretamente do disco; um watcher leve atualiza as pastas visíveis quando há mudanças externas.
-- Operações de arquivos, previews, renderização de PDF, miniaturas, compressão e detecção de dispositivos rodam fora da thread de UI quando necessário.
+- Operações de arquivos, previews, renderização de PDF, miniaturas, compressão, exclusão (incluindo movimentos para a lixeira e exclusões permanentes) e detecção de dispositivos rodam fora da thread de UI quando necessário.
 
 ## Limitações conhecidas
 

@@ -43,8 +43,8 @@ RustExplorer es una alternativa rápida y nativa al Explorador de Windows para q
 - **Teléfonos y USB**: detecta teléfonos y almacenamientos MTP al conectarlos y los navega dentro de la app: vista previa, copiar, mover, renombrar, eliminar, crear carpetas y arrastrar y soltar entre PC y teléfono.
 - **Quick Look con Space**: panel de vista previa redimensionable para imágenes, carátulas de video, PDF paginados, texto, detalles de carpetas y metadatos de archivos.
 - **Miniaturas de video**: carga una imagen de portada para videos mediante Windows Shell y superpone el icono de la app asociada en la esquina, con marco de película estilo Explorer en la cuadrícula y la misma vista previa en Quick Look.
-- **Navegación y organización**: pestañas, historial, barra de direcciones editable, búsqueda difusa con filtros `ext:`, `size:` y `type:`, búsqueda de contenido, etiquetas de color, renombrado masivo, nombres únicos al copiar y deshacer/rehacer básico.
-- **Drag & drop completo**: dentro de la app, entre paneles, a favoritos de la barra lateral, hacia y desde otras aplicaciones mediante drag & drop OLE nativo, y entre PC y teléfono.
+- **Navegación y organización**: pestañas, historial, barra de direcciones editable, búsqueda difusa con filtros `ext:`, `size:` y `type:`, búsqueda de contenido, etiquetas de color, renombrado masivo, nombres únicos al copiar, deshacer/rehacer básico y barras de desplazamiento verticales arrastrables en las listas de archivos.
+- **Drag & drop completo**: dentro de la app, entre paneles, a favoritos de la barra lateral o segmentos anteriores de la ruta en la barra de direcciones, hacia y desde otras aplicaciones mediante drag & drop OLE nativo, y entre PC y teléfono.
 - **Interfaz GPU nativa**: ventana sin marco sobre GPUI con fuentes e iconos de Windows 11, temas **Light / Dark / System**, vistas Details y Large icons, zoom con `Ctrl+rueda` y una pestaña Settings para el tema y la carpeta de inicio.
 - **Portable o instalado**: ejecuta el único `.exe` sin instalar nada, o usa el instalador opcional por usuario con accesos directos, integración con el Explorador y desinstalador limpio.
 - **Código abierto (MIT)**: escrito en Rust, fácil de inspeccionar, auditar y extender.
@@ -86,7 +86,7 @@ Abre un segundo panel con `Ctrl+D`. Cada lado tiene sus propias pestañas, histo
 - Popup modal de progreso: porcentaje real para ZIP y 7Z, animación indeterminada para RAR/TAR/TAR.GZ.
 - Las herramientas externas se ejecutan ocultas, sin ventanas de consola.
 - Navega archivos `.zip` como carpetas virtuales, extrae todo o solo la selección y abre archivos desde dentro de un ZIP. Las rutas inseguras se rechazan.
-- **Papelera de reciclaje** como pestaña en la barra lateral: explora los elementos eliminados de todas las unidades, restáuralos a su ubicación original, elimínalos permanentemente, vacía la papelera con confirmación y envía a la papelera los archivos eliminados en RustExplorer.
+- **Papelera de reciclaje** como pestaña en la barra lateral: explora los elementos eliminados de todas las unidades, restáuralos a su ubicación original, elimínalos permanentemente, vacía la papelera con confirmación y envía a la papelera los archivos eliminados en RustExplorer. Las eliminaciones grandes se ejecutan en segundo plano con un popup modal de progreso: porcentaje real al eliminar permanentemente y barra animada al mover a la papelera.
 - **Comprobación de actualizaciones** — consulta GitHub Releases como máximo una vez cada 24 horas (persistido entre inicios) y manualmente desde **Settings**; la barra lateral muestra **Actualización disponible** cuando hay una versión nueva. Detecta si la copia es portátil o instalada, descarga el archivo correspondiente (`rustexplorer.exe` o `RustExplorer-Setup.exe`), ejecuta el instalador en copias instaladas o reemplaza y reinicia el ejecutable portátil.
 
 ### Teléfonos, unidades USB y shell
@@ -295,7 +295,7 @@ RustExplorer/
 
 - La interfaz es una única vista GPUI (`FinderView`) dividida en renderers en `app/ui/` y lógica en `app/actions/`.
 - Los listados se leen directamente del disco; un watcher ligero actualiza las carpetas visibles cuando hay cambios externos.
-- Las operaciones de archivos, previews, renderizado de PDF, miniaturas, compresión y detección de dispositivos se ejecutan fuera del hilo de UI cuando hace falta.
+- Las operaciones de archivos, previews, renderizado de PDF, miniaturas, compresión, eliminación (incluidos movimientos a la papelera y borrados permanentes) y detección de dispositivos se ejecutan fuera del hilo de UI cuando hace falta.
 
 ## Limitaciones conocidas
 

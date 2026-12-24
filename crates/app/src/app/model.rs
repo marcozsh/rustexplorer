@@ -1,4 +1,5 @@
 use super::*;
+use crate::progress::TaskProgress;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 pub(crate) enum ThumbState {
@@ -95,6 +96,39 @@ pub(crate) struct MarqueeState {
     pub(crate) dragging: bool,
 }
 
+/// Which file list owns a custom vertical scrollbar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScrollbarTarget {
+    LeftDetails,
+    LeftGrid,
+    Right,
+}
+
+impl ScrollbarTarget {
+    pub(crate) fn index(self) -> usize {
+        match self {
+            Self::LeftDetails => 0,
+            Self::LeftGrid => 1,
+            Self::Right => 2,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ScrollbarGeometry {
+    pub(crate) max_scroll: f32,
+    pub(crate) thumb_top: f32,
+    pub(crate) thumb_height: f32,
+}
+
+pub(crate) struct ScrollbarDragState {
+    pub(crate) target: ScrollbarTarget,
+    pub(crate) track_bounds: gpui::Bounds<gpui::Pixels>,
+    pub(crate) thumb_height: f32,
+    pub(crate) grab_offset: f32,
+    pub(crate) max_scroll: f32,
+}
+
 #[derive(Clone)]
 pub(crate) struct FolderDragState {
     pub(crate) path: String,
@@ -138,6 +172,15 @@ pub(crate) enum DropFolder {
     Shell { target: String, pidl: Vec<u8> },
 }
 
+/// Captured screen-space bounds of an address-bar breadcrumb segment, used to
+/// resolve drops onto ancestor folders while dragging.
+#[derive(Clone)]
+pub(crate) struct BreadcrumbDropZone {
+    pub(crate) target: Location,
+    pub(crate) label: String,
+    pub(crate) bounds: gpui::Bounds<gpui::Pixels>,
+}
+
 /// Resolved drop location under the pointer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DropDestination {
@@ -145,6 +188,8 @@ pub(crate) enum DropDestination {
     Folder(PathBuf),
     /// A folder row/card inside a portable device (MTP phone, etc.).
     ShellFolder { target: String, pidl: Vec<u8> },
+    /// An address-bar breadcrumb segment: drop into this ancestor location.
+    Breadcrumb { folder: DropFolder, label: String },
     /// Empty area of a file pane (left or right): drop into that pane's current folder.
     Pane(ActivePane),
     /// A sidebar favorite row (index into `favorites`).
@@ -529,11 +574,42 @@ pub(crate) struct ContextMenuState {
     pub(crate) compress_submenu_y: f32,
 }
 
-pub(crate) struct CompressDialogState {
+pub(crate) struct ProgressDialogState {
     pub(crate) title: String,
     pub(crate) detail: String,
-    pub(crate) progress: Arc<archive::CompressProgress>,
+    pub(crate) progress: Arc<TaskProgress>,
     pub(crate) started: std::time::Instant,
+    pub(crate) visible_after: std::time::Instant,
+}
+
+impl ProgressDialogState {
+    pub(crate) fn immediate(title: String, detail: String, progress: Arc<TaskProgress>) -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            title,
+            detail,
+            progress,
+            started: now,
+            visible_after: now,
+        }
+    }
+
+    /// Delay showing the dialog slightly so very fast operations do not flash
+    /// a modal over the window.
+    pub(crate) fn delayed(title: String, detail: String, progress: Arc<TaskProgress>) -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            title,
+            detail,
+            progress,
+            started: now,
+            visible_after: now + std::time::Duration::from_millis(150),
+        }
+    }
+
+    pub(crate) fn is_visible(&self) -> bool {
+        std::time::Instant::now() >= self.visible_after
+    }
 }
 
 impl Default for ContextMenuState {

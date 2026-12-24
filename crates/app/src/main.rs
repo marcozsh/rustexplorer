@@ -4,6 +4,7 @@ mod app;
 mod archive;
 mod icons;
 mod pdf;
+mod progress;
 mod theme;
 mod thumbs;
 

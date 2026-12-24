@@ -43,8 +43,8 @@ RustExplorer is a fast, native alternative to Windows Explorer for people who wa
 - **Phones and USB** — detects phones and MTP storage as they are connected and browses them inside the app: preview, copy, move, rename, delete, create folders, and drag and drop between PC and phone.
 - **Quick Look with Space** — resizeable preview panel for images, video poster frames, paginated PDFs, text, folder details, and file metadata.
 - **Video thumbnails** — loads a poster frame for video files through the Windows Shell and overlays the associated player icon in the corner, with Explorer-style filmstrip frames in the grid and the same preview in Quick Look.
-- **Navigation and organization** — tabs, history, editable address bar, fuzzy search with `ext:`, `size:`, and `type:` filters, content search, color tags, bulk rename, unique copy names, and basic undo/redo.
-- **Full drag & drop** — inside the app, between panes, onto sidebar favorites, to and from other applications through native OLE drag & drop, and between PC and phone.
+- **Navigation and organization** — tabs, history, editable address bar, fuzzy search with `ext:`, `size:`, and `type:` filters, content search, color tags, bulk rename, unique copy names, basic undo/redo, and draggable vertical scrollbars in file lists.
+- **Full drag & drop** — inside the app, between panes, onto sidebar favorites or ancestor breadcrumb segments in the address bar, to and from other applications through native OLE drag & drop, and between PC and phone.
 - **Native GPU interface** — frameless window on GPUI with Windows 11 fonts and icons, **Light / Dark / System** themes, Details and Large icons views, `Ctrl+wheel` zoom, and a Settings tab for theme and start folder.
 - **Portable or installed** — run the single executable with no installation, or use the optional per-user installer with shortcuts, Explorer integration, and a clean uninstaller.
 - **Open source (MIT)** — written in Rust, easy to inspect, audit, and extend.
@@ -86,7 +86,7 @@ Open a second pane with `Ctrl+D`. Each side has its own tabs, history, breadcrum
 - Modal progress popup: real percentage for ZIP and 7Z, indeterminate animation for RAR/TAR/TAR.GZ.
 - External tools run hidden — no console windows.
 - Browse `.zip` files as virtual folders, extract all or only the selected entries, and open files from inside an archive. Unsafe paths are rejected.
-- **Recycle Bin** tab in the sidebar: browse deleted items from all drives, restore them to their original location, delete them permanently, empty the bin with confirmation, and send files deleted in RustExplorer to the Recycle Bin.
+- **Recycle Bin** tab in the sidebar: browse deleted items from all drives, restore them to their original location, delete them permanently, empty the bin with confirmation, and send files deleted in RustExplorer to the Recycle Bin. Large deletions run in the background with a modal progress popup showing real progress for permanent deletion and an animated bar for Recycle Bin moves.
 - **Update checks** — checks GitHub Releases at most once every 24 hours (persisted between launches) and manually from **Settings**; the sidebar shows **Update available** when a newer release exists. Detects portable vs installed builds, downloads the matching asset (`rustexplorer.exe` or `RustExplorer-Setup.exe`), launches the installer for installed copies, or replaces and relaunches the portable executable.
 
 ### Phones, USB drives, and the shell
@@ -295,7 +295,7 @@ RustExplorer/
 
 - The UI is a single GPUI view (`FinderView`) split into `app/ui/` renderers and `app/actions/` logic.
 - Folder listings are read directly from disk; a lightweight watcher refreshes the visible folders when external changes happen.
-- File operations, previews, PDF rendering, thumbnails, archive compression, and device detection run outside the UI thread where needed.
+- File operations, previews, PDF rendering, thumbnails, archive compression, deletion (including Recycle Bin moves and permanent deletes), and device detection run outside the UI thread where needed.
 
 ## Known limitations
 

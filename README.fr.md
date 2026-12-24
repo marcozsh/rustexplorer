@@ -43,8 +43,8 @@ RustExplorer est une alternative rapide et native à l’Explorateur Windows pou
 - **Téléphones et USB** — détecte les téléphones et stockages MTP dès leur connexion et les parcourt dans l’app : aperçu, copier, déplacer, renommer, supprimer, créer des dossiers et glisser-déposer entre PC et téléphone.
 - **Quick Look avec Espace** — panneau d’aperçu redimensionnable pour images, affiches de vidéos, PDF paginés, texte, détails de dossiers et métadonnées.
 - **Miniatures vidéo** — charge une image d’affiche pour les vidéos via Windows Shell et superpose l’icône du lecteur associé dans le coin, avec un cadre pellicule style Explorer dans la grille et le même aperçu dans Quick Look.
-- **Navigation et organisation** — onglets, historique, barre d’adresse modifiable, recherche floue avec filtres `ext:`, `size:` et `type:`, recherche de contenu, étiquettes de couleur, renommage en masse, noms uniques à la copie et annuler/rétablir de base.
-- **Glisser-déposer complet** — dans l’app, entre volets, vers les favoris de la barre latérale, vers et depuis d’autres applications via OLE natif, et entre PC et téléphone.
+- **Navigation et organisation** — onglets, historique, barre d’adresse modifiable, recherche floue avec filtres `ext:`, `size:` et `type:`, recherche de contenu, étiquettes de couleur, renommage en masse, noms uniques à la copie, annuler/rétablir de base et barres de défilement verticales déplaçables dans les listes de fichiers.
+- **Glisser-déposer complet** — dans l’app, entre volets, vers les favoris de la barre latérale ou les segments parents du fil d’Ariane, vers et depuis d’autres applications via OLE natif, et entre PC et téléphone.
 - **Interface GPU native** — fenêtre sans cadre sur GPUI avec polices et icônes Windows 11, thèmes **Light / Dark / System**, vues Details et Large icons, zoom `Ctrl+molette` et onglet Settings pour le thème et le dossier de démarrage.
 - **Portable ou installé** — exécutez le fichier unique sans installation, ou utilisez l’installateur optionnel par utilisateur avec raccourcis, intégration à l’Explorateur et désinstallation propre.
 - **Open source (MIT)** — écrit en Rust, facile à inspecter, auditer et étendre.
@@ -86,7 +86,7 @@ Ouvrez un second volet avec `Ctrl+D`. Chaque côté possède ses propres onglets
 - Fenêtre modale de progression : pourcentage réel pour ZIP et 7Z, animation indéterminée pour RAR/TAR/TAR.GZ.
 - Les outils externes s’exécutent masqués, sans fenêtre de console.
 - Parcourez les fichiers `.zip` comme des dossiers virtuels, extrayez tout ou seulement la sélection et ouvrez des fichiers depuis une archive. Les chemins dangereux sont refusés.
-- **Corbeille** en onglet dans la barre latérale : parcourez les éléments supprimés de tous les lecteurs, restaurez-les à leur emplacement d’origine, supprimez-les définitivement, videz la corbeille avec confirmation et envoyez à la corbeille les fichiers supprimés dans RustExplorer.
+- **Corbeille** en onglet dans la barre latérale : parcourez les éléments supprimés de tous les lecteurs, restaurez-les à leur emplacement d’origine, supprimez-les définitivement, videz la corbeille avec confirmation et envoyez à la corbeille les fichiers supprimés dans RustExplorer. Les suppressions volumineuses s’exécutent en arrière-plan avec une fenêtre modale de progression : pourcentage réel pour une suppression définitive et barre animée pour les déplacements vers la corbeille.
 - **Recherche de mises à jour** — interroge GitHub Releases au plus une fois toutes les 24 heures (mémorisé entre les lancements) et manuellement depuis **Settings** ; la barre latérale affiche **Mise à jour disponible** lorsqu’une version plus récente existe. Détecte les copies portable ou installée, télécharge le fichier correspondant (`rustexplorer.exe` ou `RustExplorer-Setup.exe`), lance l’installateur pour une copie installée ou remplace et relance l’exécutable portable.
 
 ### Téléphones, clés USB et shell
@@ -295,7 +295,7 @@ RustExplorer/
 
 - L’interface est une vue GPUI unique (`FinderView`) divisée en renderers `app/ui/` et logique `app/actions/`.
 - Les listes de dossiers sont lues directement sur le disque ; un watcher léger actualise les dossiers visibles lors de changements externes.
-- Les opérations fichiers, aperçus, rendu PDF, miniatures, compression et détection d’appareils s’exécutent hors du thread UI si nécessaire.
+- Les opérations fichiers, aperçus, rendu PDF, miniatures, compression, suppression (y compris déplacements vers la corbeille et suppressions définitives) et détection d’appareils s’exécutent hors du thread UI si nécessaire.
 
 ## Limitations connues
 

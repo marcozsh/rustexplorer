@@ -368,6 +368,15 @@ impl FinderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.scrollbar_drag.is_some() {
+            if event.pressed_button != Some(gpui::MouseButton::Left) {
+                self.scrollbar_drag = None;
+                cx.notify();
+            } else {
+                self.update_scrollbar_drag(event.position, cx);
+            }
+            return;
+        }
         if let Some(kind) = self.active_input_drag_kind() {
             if event.pressed_button == Some(gpui::MouseButton::Left) {
                 let window_x = event.position.x / px(1.);
@@ -548,6 +557,10 @@ impl FinderView {
         cx: &mut Context<Self>,
     ) {
         if event.button != gpui::MouseButton::Left {
+            return;
+        }
+        if self.scrollbar_drag.take().is_some() {
+            cx.notify();
             return;
         }
         if self.clear_input_drags(cx) {
@@ -820,7 +833,7 @@ impl FinderView {
         let alt = modifiers.alt;
         let shift = modifiers.shift;
 
-        if self.compress_dialog.is_some() {
+        if self.progress_dialog.is_some() {
             return;
         }
 
@@ -1154,6 +1167,9 @@ impl FinderView {
         cx: &mut Context<Self>,
     ) {
         if !event.modifiers.control {
+            // The list under the pointer already scrolled; re-render so the
+            // custom vertical scrollbar thumb reflects the new offset.
+            cx.notify();
             return;
         }
         if self.is_settings_tab() || self.is_recycle_bin_tab() {

@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::progress::TaskProgress;
+
 use super::*;
 
 #[derive(Clone)]
@@ -204,37 +206,244 @@ pub(crate) fn restore_entries(entries: &[RecycleBinEntry]) -> RecycleResult {
     result
 }
 
-pub(crate) fn delete_entries_permanently(entries: &[RecycleBinEntry]) -> RecycleResult {
+struct DeleteTracker<'a> {
+    progress: &'a TaskProgress,
+    total: u64,
+    done: u64,
+}
+
+impl DeleteTracker<'_> {
+    fn advance(&mut self) {
+        self.done = self.done.saturating_add(1);
+        if self.total > 0 {
+            self.progress
+                .set_percent(self.done as f32 / self.total as f32);
+        }
+    }
+}
+
+/// Count filesystem entries (files, symlinks, and folders) for determinate
+/// deletion progress. This runs on a background thread.
+fn count_tree_entries(path: &Path) -> u64 {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if metadata.is_dir() {
+        let mut count = 1u64;
+        if let Ok(entries) = std::fs::read_dir(path) {
+            for entry in entries.flatten() {
+                count = count.saturating_add(count_tree_entries(&entry.path()));
+            }
+        }
+        count
+    } else {
+        1
+    }
+}
+
+/// Recursively remove one path, advancing progress as each entry is deleted.
+fn remove_entry_tree(path: &Path, tracker: &mut DeleteTracker<'_>) -> Result<(), String> {
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let file_type = metadata.file_type();
+    if file_type.is_dir() {
+        let mut children = Vec::new();
+        match std::fs::read_dir(path) {
+            Ok(entries) => {
+                for entry in entries {
+                    match entry {
+                        Ok(entry) => children.push(entry.path()),
+                        Err(error) => return Err(error.to_string()),
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                tracker.advance();
+                return Ok(());
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+        let mut first_error: Option<String> = None;
+        for child in children {
+            if let Err(error) = remove_entry_tree(&child, tracker) {
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
+        match std::fs::remove_dir(path) {
+            Ok(()) => {
+                tracker.advance();
+                if let Some(error) = first_error {
+                    Err(error)
+                } else {
+                    Ok(())
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                tracker.advance();
+                if let Some(error) = first_error {
+                    Err(error)
+                } else {
+                    Ok(())
+                }
+            }
+            Err(error) => {
+                if let Some(previous) = first_error {
+                    Err(format!("{}; {}", previous, error))
+                } else {
+                    Err(error.to_string())
+                }
+            }
+        }
+    } else {
+        match std::fs::remove_file(path) {
+            Ok(()) => {
+                tracker.advance();
+                Ok(())
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                tracker.advance();
+                Ok(())
+            }
+            Err(error) => {
+                // Clear the read-only attribute and retry, like Explorer does
+                // after confirmation. Directory symlinks/junctions also need
+                // `remove_dir` rather than `remove_file`.
+                let mut last_error = error;
+                if let Ok(current) = std::fs::symlink_metadata(path) {
+                    let mut permissions = current.permissions();
+                    if permissions.readonly() {
+                        permissions.set_readonly(false);
+                        let _ = std::fs::set_permissions(path, permissions);
+                        match std::fs::remove_file(path) {
+                            Ok(()) => {
+                                tracker.advance();
+                                return Ok(());
+                            }
+                            Err(retry_error) => last_error = retry_error,
+                        }
+                    }
+                    if current.file_type().is_symlink() {
+                        match std::fs::remove_dir(path) {
+                            Ok(()) => {
+                                tracker.advance();
+                                return Ok(());
+                            }
+                            Err(retry_error) => last_error = retry_error,
+                        }
+                    }
+                }
+                Err(last_error.to_string())
+            }
+        }
+    }
+}
+
+/// Permanently delete Recycle Bin entries on a background worker while
+/// reporting determinate progress.
+pub(crate) fn delete_entries_permanently_with_progress(
+    entries: &[RecycleBinEntry],
+    progress: &TaskProgress,
+) -> RecycleResult {
+    progress.indeterminate();
+    let total: u64 = entries
+        .iter()
+        .map(|entry| count_tree_entries(&entry.content_path))
+        .sum();
+    if total > 0 {
+        progress.set_percent(0.0);
+    }
+    let mut tracker = DeleteTracker {
+        progress,
+        total,
+        done: 0,
+    };
     let mut result = RecycleResult::default();
     for entry in entries {
-        let remove_result = if entry.content_path.is_dir() {
-            std::fs::remove_dir_all(&entry.content_path)
-        } else {
-            std::fs::remove_file(&entry.content_path)
-        };
-        match remove_result {
+        match remove_entry_tree(&entry.content_path, &mut tracker) {
             Ok(()) => {
                 let _ = std::fs::remove_file(&entry.metadata_path);
                 result.affected += 1;
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let _ = std::fs::remove_file(&entry.metadata_path);
-                result.affected += 1;
-            }
             Err(error) => {
-                result.errors.push(tf(
-                    Key::RecycleDeleteFailed,
-                    &[&entry.name, &error.to_string()],
-                ));
+                result
+                    .errors
+                    .push(tf(Key::RecycleDeleteFailed, &[&entry.name, &error]));
             }
         }
     }
+    progress.set_percent(1.0);
     result
 }
 
-pub(crate) fn empty_recycle_bin() -> RecycleResult {
+pub(crate) fn empty_recycle_bin_with_progress(progress: &TaskProgress) -> RecycleResult {
     let entries = list_recycle_bin();
-    delete_entries_permanently(&entries)
+    delete_entries_permanently_with_progress(&entries, progress)
+}
+
+/// Permanently delete local paths (fallback when sending to the Recycle Bin
+/// fails) with progress updates. Returns affected top-level entries and errors.
+pub(crate) fn delete_paths_permanently_with_progress(
+    sources: &[PathBuf],
+    progress: &TaskProgress,
+) -> RecycleResult {
+    progress.indeterminate();
+    let total: u64 = sources
+        .iter()
+        .map(|source| count_tree_entries(source))
+        .sum();
+    if total > 0 {
+        progress.set_percent(0.0);
+    }
+    let mut tracker = DeleteTracker {
+        progress,
+        total,
+        done: 0,
+    };
+    let mut result = RecycleResult::default();
+    for source in sources {
+        match remove_entry_tree(source, &mut tracker) {
+            Ok(()) => result.affected += 1,
+            Err(error) => result
+                .errors
+                .push(format!("{}: {}", source.display(), error)),
+        }
+    }
+    progress.set_percent(1.0);
+    result
+}
+
+pub(crate) enum LocalDeleteOutcome {
+    MovedToRecycleBin {
+        affected: usize,
+    },
+    PermanentlyDeleted {
+        result: RecycleResult,
+        recycle_error: String,
+    },
+}
+
+/// Send local paths to the Recycle Bin on a background worker. If the shell
+/// operation fails, fall back to a progress-aware permanent delete.
+pub(crate) fn delete_local_paths_with_progress(
+    paths: &[PathBuf],
+    progress: &TaskProgress,
+) -> LocalDeleteOutcome {
+    progress.indeterminate();
+    match send_paths_to_recycle_bin(paths) {
+        Ok(affected) => LocalDeleteOutcome::MovedToRecycleBin { affected },
+        Err(recycle_error) => {
+            let result = delete_paths_permanently_with_progress(paths, progress);
+            LocalDeleteOutcome::PermanentlyDeleted {
+                result,
+                recycle_error,
+            }
+        }
+    }
 }
 
 /// Move local filesystem paths to the Windows Recycle Bin using `SHFileOperationW`.
@@ -242,6 +451,9 @@ pub(crate) fn empty_recycle_bin() -> RecycleResult {
 pub(crate) fn send_paths_to_recycle_bin(paths: &[PathBuf]) -> Result<usize, String> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
+    use windows::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    };
     use windows::Win32::UI::Shell::{
         SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE,
         SHFILEOPSTRUCTW,
@@ -250,26 +462,36 @@ pub(crate) fn send_paths_to_recycle_bin(paths: &[PathBuf]) -> Result<usize, Stri
     if paths.is_empty() {
         return Ok(0);
     }
-    let mut wide: Vec<u16> = Vec::new();
-    for path in paths {
-        wide.extend(path.as_os_str().encode_wide());
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    let com_initialized = hr.is_ok();
+    let result = (|| -> Result<usize, String> {
+        let mut wide: Vec<u16> = Vec::new();
+        for path in paths {
+            wide.extend(path.as_os_str().encode_wide());
+            wide.push(0);
+        }
         wide.push(0);
+        let mut operation = SHFILEOPSTRUCTW {
+            wFunc: FO_DELETE,
+            pFrom: PCWSTR(wide.as_ptr()),
+            fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16,
+            ..Default::default()
+        };
+        let code = unsafe { SHFileOperationW(&mut operation) };
+        if code != 0 {
+            return Err(format!("SHFileOperationW error {}", code));
+        }
+        if operation.fAnyOperationsAborted.as_bool() {
+            return Err("operation aborted".to_string());
+        }
+        Ok(paths.len())
+    })();
+    if com_initialized {
+        unsafe {
+            CoUninitialize();
+        }
     }
-    wide.push(0);
-    let mut operation = SHFILEOPSTRUCTW {
-        wFunc: FO_DELETE,
-        pFrom: PCWSTR(wide.as_ptr()),
-        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16,
-        ..Default::default()
-    };
-    let code = unsafe { SHFileOperationW(&mut operation) };
-    if code != 0 {
-        return Err(format!("SHFileOperationW error {}", code));
-    }
-    if operation.fAnyOperationsAborted.as_bool() {
-        return Err("operation aborted".to_string());
-    }
-    Ok(paths.len())
+    result
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -354,5 +576,63 @@ mod tests {
         assert!(content.exists());
         let _ = std::fs::remove_file(&original);
         let _ = std::fs::remove_file(&content);
+    }
+
+    #[test]
+    fn permanent_delete_reports_progress_and_removes_tree() {
+        let base = std::env::temp_dir().join(format!(
+            "rustexplorer_delete_progress_paths_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let nested = base.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let readonly = nested.join("readonly.txt");
+        std::fs::write(&readonly, b"read only").unwrap();
+        let mut permissions = std::fs::metadata(&readonly).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&readonly, permissions).unwrap();
+        std::fs::write(base.join("other.txt"), b"other").unwrap();
+
+        let progress = TaskProgress::new();
+        let result = delete_paths_permanently_with_progress(&[base.clone()], &progress);
+        assert_eq!(result.affected, 1);
+        assert!(result.errors.is_empty(), "{:?}", result.errors);
+        assert!(!base.exists());
+        assert_eq!(progress.percent(), Some(1.0));
+    }
+
+    #[test]
+    fn recycle_entries_delete_reports_progress_and_removes_metadata() {
+        let base = std::env::temp_dir().join(format!(
+            "rustexplorer_delete_progress_entries_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let meta = base.join("$Ientry");
+        let content = base.join("$Rentry");
+        std::fs::create_dir_all(content.join("sub")).unwrap();
+        std::fs::write(content.join("sub").join("file.txt"), b"payload").unwrap();
+        std::fs::write(&meta, b"metadata").unwrap();
+        let entry = RecycleBinEntry {
+            id: meta.to_string_lossy().to_string(),
+            name: "entry".to_string(),
+            original_path: base.join("entry").to_string_lossy().to_string(),
+            deleted_at: 0,
+            size: 7,
+            is_dir: true,
+            metadata_path: meta.clone(),
+            content_path: content.clone(),
+        };
+
+        let progress = TaskProgress::new();
+        let result = delete_entries_permanently_with_progress(&[entry], &progress);
+        assert_eq!(result.affected, 1);
+        assert!(result.errors.is_empty(), "{:?}", result.errors);
+        assert!(!content.exists());
+        assert!(!meta.exists());
+        assert_eq!(progress.percent(), Some(1.0));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -1,4 +1,5 @@
 use super::super::*;
+use crate::progress::TaskProgress;
 
 impl FinderView {
     pub(crate) fn get_selected_paths(&self) -> Vec<PathBuf> {
@@ -281,9 +282,36 @@ impl FinderView {
         cx.notify();
     }
 
-    /// Delete the active pane selection: filesystem entries via the core ops
-    /// or portable shell items via `IFileOperation`.
+    /// Keep the modal progress dialog animating while a background task runs.
+    pub(crate) fn spawn_progress_poll(&self, progress: Arc<TaskProgress>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(50))
+                .await;
+            let updated = this.update(cx, |view, cx| {
+                let active = view
+                    .progress_dialog
+                    .as_ref()
+                    .is_some_and(|dialog| Arc::ptr_eq(&dialog.progress, &progress));
+                if active {
+                    cx.notify();
+                }
+                active
+            });
+            if !matches!(updated, Ok(true)) {
+                break;
+            }
+        })
+        .detach();
+    }
+
+    /// Delete the active pane selection: filesystem entries asynchronously
+    /// (Recycle Bin, then permanent fallback with progress) or portable shell
+    /// items via `IFileOperation`.
     pub(crate) fn delete_active_selection(&mut self, cx: &mut Context<Self>) {
+        if self.progress_dialog.is_some() {
+            return;
+        }
         let active_right = self.dual_pane && self.active_pane == ActivePane::Right;
         if !active_right && self.in_zip().is_some() {
             self.status_text = SharedString::from(tr(Key::StatusDeleteUnavailableZip));
@@ -302,17 +330,56 @@ impl FinderView {
                 return;
             }
             let count = pidls.len();
-            self.status_text =
-                SharedString::from(tf(Key::StatusDeletingItems, &[&count.to_string()]));
+            let title = tf(Key::StatusDeletingItems, &[&count.to_string()]);
+            self.status_text = SharedString::from(title.clone());
+            let progress = Arc::new(TaskProgress::new());
+            self.progress_dialog = Some(ProgressDialogState::delayed(
+                title,
+                tr(Key::CompressWait).to_string(),
+                Arc::clone(&progress),
+            ));
+            self.spawn_progress_poll(Arc::clone(&progress), cx);
             let task = cx
                 .background_executor()
                 .spawn(async move { portable::delete_shell_items(&pidls) });
-            self.finish_shell_task(
-                task,
-                tf(Key::StatusDeletedItems, &[&count.to_string()]),
-                Some(ActivePane::Left),
-                cx,
-            );
+            let completion_progress = Arc::clone(&progress);
+            cx.spawn(async move |this, cx| {
+                let result = task.await;
+                let _ =
+                    this.update(cx, |view, cx| {
+                        if view.progress_dialog.as_ref().is_some_and(|dialog| {
+                            Arc::ptr_eq(&dialog.progress, &completion_progress)
+                        }) {
+                            view.progress_dialog = None;
+                        }
+                        match result {
+                            Ok(()) => {
+                                view.status_text = SharedString::from(tf(
+                                    Key::StatusDeletedItems,
+                                    &[&count.to_string()],
+                                ));
+                                view.clear_active_selection();
+                                view.refresh_preview_for_selection(cx);
+                            }
+                            Err(error) => {
+                                view.status_text = SharedString::from(tf(
+                                    Key::StatusPortableDeviceError,
+                                    &[&error.to_string()],
+                                ));
+                            }
+                        }
+                        view.refresh_listings_keeping_scroll();
+                        cx.notify();
+                    });
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(600))
+                    .await;
+                let _ = this.update(cx, |view, cx| {
+                    view.refresh_listings_keeping_scroll();
+                    cx.notify();
+                });
+            })
+            .detach();
             cx.notify();
             return;
         }
@@ -320,30 +387,64 @@ impl FinderView {
         if paths.is_empty() {
             return;
         }
-        match self.recycle_local_paths(&paths) {
-            Ok(affected) => {
-                self.status_text =
-                    SharedString::from(tf(Key::StatusMovedToRecycleBin, &[&affected.to_string()]));
-            }
-            Err(error) => {
-                // Fall back to a permanent delete if the shell operation fails.
-                let result = ops::delete_items(&paths);
-                self.status_text = if result.success {
-                    SharedString::from(tf(
-                        Key::StatusDeletedItems,
-                        &[&result.files_affected.to_string()],
-                    ))
-                } else {
-                    let message = format!("{} ({})", result.errors.join(", "), error);
-                    SharedString::from(tf(Key::StatusDeleteFailed, &[&message]))
-                };
-            }
-        }
-        self.clear_active_selection();
-        self.refresh_active_listing();
-        if self.is_recycle_bin_tab() {
-            self.reload_recycle_items();
-        }
+        let count = paths.len();
+        let title = tf(Key::StatusDeletingItems, &[&count.to_string()]);
+        self.status_text = SharedString::from(title.clone());
+        let progress = Arc::new(TaskProgress::new());
+        self.progress_dialog = Some(ProgressDialogState::delayed(
+            title,
+            tr(Key::CompressWait).to_string(),
+            Arc::clone(&progress),
+        ));
+        self.spawn_progress_poll(Arc::clone(&progress), cx);
+
+        let task_progress = Arc::clone(&progress);
+        let task = cx
+            .background_executor()
+            .spawn(async move { delete_local_paths_with_progress(&paths, &task_progress) });
+        let completion_progress = Arc::clone(&progress);
+        cx.spawn(async move |this, cx| {
+            let outcome = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if view
+                    .progress_dialog
+                    .as_ref()
+                    .is_some_and(|dialog| Arc::ptr_eq(&dialog.progress, &completion_progress))
+                {
+                    view.progress_dialog = None;
+                }
+                match outcome {
+                    LocalDeleteOutcome::MovedToRecycleBin { affected } => {
+                        view.status_text = SharedString::from(tf(
+                            Key::StatusMovedToRecycleBin,
+                            &[&affected.to_string()],
+                        ));
+                    }
+                    LocalDeleteOutcome::PermanentlyDeleted {
+                        result,
+                        recycle_error,
+                    } => {
+                        view.status_text = if result.errors.is_empty() {
+                            SharedString::from(tf(
+                                Key::StatusDeletedItems,
+                                &[&result.affected.to_string()],
+                            ))
+                        } else {
+                            let message =
+                                format!("{} ({})", result.errors.join(", "), recycle_error);
+                            SharedString::from(tf(Key::StatusDeleteFailed, &[&message]))
+                        };
+                    }
+                }
+                view.clear_active_selection();
+                view.refresh_active_listing();
+                if view.is_recycle_bin_tab() {
+                    view.reload_recycle_items();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -616,7 +717,7 @@ impl FinderView {
         format: archive::CompressFormat,
         cx: &mut Context<Self>,
     ) {
-        if self.compress_dialog.is_some() {
+        if self.progress_dialog.is_some() {
             self.status_text = SharedString::from(tr(Key::StatusCompressionInProgress));
             cx.notify();
             return;
@@ -651,52 +752,34 @@ impl FinderView {
         }
         let count = sources.len();
         let format_label = format.label();
-        self.status_text = SharedString::from(tf(
+        let title = tf(
             Key::StatusCompressingItemsAs,
             &[&count.to_string(), format_label],
+        );
+        self.status_text = SharedString::from(title.clone());
+        let progress = Arc::new(TaskProgress::new());
+        self.progress_dialog = Some(ProgressDialogState::immediate(
+            title,
+            tr(Key::CompressWait).to_string(),
+            Arc::clone(&progress),
         ));
-        let progress = Arc::new(archive::CompressProgress::new());
-        self.compress_dialog = Some(CompressDialogState {
-            title: tf(
-                Key::StatusCompressingItemsAs,
-                &[&count.to_string(), format_label],
-            ),
-            detail: tr(Key::CompressWait).to_string(),
-            progress: Arc::clone(&progress),
-            started: std::time::Instant::now(),
-        });
 
         let task_progress = Arc::clone(&progress);
         let task = cx.background_executor().spawn(async move {
             archive::compress_paths_with_progress(&sources, &destination, format, &task_progress)
         });
-
-        // Keep the progress dialog animating/refreshing while compression runs.
-        let poll_progress = Arc::clone(&progress);
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(50))
-                .await;
-            let updated = this.update(cx, |view, cx| {
-                let active = view
-                    .compress_dialog
-                    .as_ref()
-                    .is_some_and(|dialog| Arc::ptr_eq(&dialog.progress, &poll_progress));
-                if active {
-                    cx.notify();
-                }
-                active
-            });
-            if !matches!(updated, Ok(true)) {
-                break;
-            }
-        })
-        .detach();
+        self.spawn_progress_poll(Arc::clone(&progress), cx);
 
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
-                view.compress_dialog = None;
+                if view
+                    .progress_dialog
+                    .as_ref()
+                    .is_some_and(|dialog| Arc::ptr_eq(&dialog.progress, &progress))
+                {
+                    view.progress_dialog = None;
+                }
                 match result {
                     Ok(path) => {
                         let name = path

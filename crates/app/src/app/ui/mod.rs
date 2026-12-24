@@ -87,12 +87,12 @@ impl Render for FinderView {
         let left_list = if is_special_page {
             None
         } else {
-            Some(self.build_left_list(is_grid, grid_columns, cx))
+            Some(self.build_left_list(is_grid, grid_columns, window, cx))
         };
         let right_list = if is_special_page {
             None
         } else {
-            Some(self.build_right_list(cx))
+            Some(self.build_right_list(window, cx))
         };
         let preview_elements = if is_special_page {
             None
@@ -104,6 +104,7 @@ impl Render for FinderView {
         } else {
             Some(self.render_overlays(window, cx))
         };
+        let progress_overlay = self.render_progress_dialog();
 
         div()
             .size_full()
@@ -257,5 +258,7 @@ impl Render for FinderView {
             // ─── Floating overlays (drag feedback, menus, dialogs) ───
             .children(overlays.unwrap())
             })
+            // Modal progress popup is rendered above special pages too.
+            .when_some(progress_overlay, |this, overlay| this.child(overlay))
     }
 }

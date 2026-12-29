@@ -45,7 +45,7 @@ RustExplorer — быстрая нативная альтернатива Про
 - **Миниатюры видео** — загружает постер-кадр видео через Windows Shell и накладывает значок связанного плеера в угол, с рамкой киноплёнки в стиле Проводника в сетке и тем же предпросмотром в Quick Look.
 - **Навигация и порядок** — вкладки, история, редактируемая адресная строка, нечёткий поиск с фильтрами `ext:`, `size:` и `type:`, поиск по содержимому, цветные метки, массовое переименование, уникальные имена при копировании, базовые отмена/повтор и перетаскиваемые вертикальные полосы прокрутки в списках файлов.
 - **Полный drag & drop** — внутри приложения, между панелями, на избранное в боковой панели или предыдущие сегменты пути в адресной строке, в/из других приложений через нативный OLE и между ПК и телефоном.
-- **Нативный GPU-интерфейс** — окно без рамки на GPUI со шрифтами и иконками Windows 11, темы **Light / Dark / System**, режимы Details и Large icons, масштабирование `Ctrl+колесо`, опциональный эффект окна **Liquid Glass** (акриловое размытие, переливающийся цвет, полупрозрачные стеклянные панели, пресеты цветов, собственные RGB-цвета и интенсивность) и вкладка Settings для темы, эффекта окна и стартовой папки.
+- **Нативный GPU-интерфейс** — окно без рамки на GPUI со шрифтами и иконками Windows 11, темы **Light / Dark / System**, режимы Details и Large icons, масштабирование `Ctrl+колесо`, опциональный эффект окна **Liquid Glass** для **Windows** (акриловое размытие, переливающийся цвет, полупрозрачные стеклянные панели, пресеты цветов, собственные RGB-цвета и интенсивность) и вкладка Settings для темы, эффекта окна и стартовой папки.
 - **Портативный или установленный** — запускайте один `.exe` без установки или используйте необязательный установщик для текущего пользователя с ярлыками, интеграцией с Проводником и чистым удалением.
 - **Открытый код (MIT)** — написан на Rust, легко изучать, проверять и расширять.
 
@@ -72,6 +72,36 @@ RustExplorer — быстрая нативная альтернатива Про
   <img src="docs/screenshots/compress-menu.png" alt="Контекстное меню RustExplorer с подменю Compress: ZIP, 7Z, RAR, TAR и TAR.GZ" width="100%">
 </p>
 <p align="center"><sub><strong>Встроенный Compress</strong> — ZIP, 7Z, RAR, TAR и TAR.GZ с прогрессом.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-dark.png" alt="RustExplorer с эффектом Liquid Glass (только Windows) в тёмной теме: полупрозрачные панели на фоне переливающихся цветов" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass — Тёмная (только Windows)</strong> — акриловый фон, переливающиеся цвета и полупрозрачные стеклянные панели.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-light.png" alt="RustExplorer с эффектом Liquid Glass (только Windows) в светлой теме" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass — Светлая (только Windows)</strong> — тот же настраиваемый стеклянный эффект в светлой теме.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-colors.png" alt="Панель настройки цветов Liquid Glass в тёмной теме с пресетами, слотами цвета и RGB-ползунками" width="100%">
+</p>
+<p align="center"><sub><strong>Цвета Liquid Glass</strong> — пресеты, собственные RGB-цвета и интенсивность применяются сразу.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-colors-light.png" alt="Панель настройки цветов Liquid Glass в светлой теме" width="100%">
+</p>
+<p align="center"><sub><strong>Цвета Liquid Glass — Светлая</strong> — те же элементы настройки в светлой теме.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-settings.png" alt="Настройки RustExplorer с разделом «Эффект окна» и карточками «Стандартный» и Liquid Glass (только Windows) в тёмной теме" width="100%">
+</p>
+<p align="center"><sub><strong>Настройки эффекта окна</strong> — переключение между «Стандартный» и Liquid Glass (только Windows).</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-settings-light.png" alt="Настройки RustExplorer с разделом «Эффект окна» в светлой теме" width="100%">
+</p>
+<p align="center"><sub><strong>Настройки эффекта окна — Светлая</strong> — настройки, адаптированные к светлой теме.</sub></p>
 
 ## Возможности
 

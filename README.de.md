@@ -45,7 +45,7 @@ RustExplorer ist eine schnelle, native Alternative zum Windows-Explorer für all
 - **Video-Miniaturansichten** — lädt ein Posterframe für Videos über die Windows-Shell und legt das Symbol der zugeordneten App in die Ecke, mit Filmstreifenrahmen im Explorer-Stil im Raster und derselben Vorschau in Quick Look.
 - **Navigation und Organisation** — Tabs, Verlauf, editierbare Adressleiste, unscharfe Suche mit Filtern `ext:`, `size:` und `type:`, Inhaltssuche, Farb-Tags, Massenumbenennung, eindeutige Kopiernamen, einfache Rückgängig/Wiederholen-Funktion sowie ziehbare vertikale Scrollbalken in Dateilisten.
 - **Vollständiges Drag & Drop** — innerhalb der App, zwischen Bereichen, auf Seitenleisten-Favoriten oder übergeordnete Brotkrümel-Segmente in der Adressleiste, zu und von anderen Anwendungen über natives OLE-Drag & Drop sowie zwischen PC und Telefon.
-- **Native GPU-Oberfläche** — rahmenloses Fenster auf GPUI mit Windows-11-Schriften und -Symbolen, **Light / Dark / System**-Themes, Details- und Large-icons-Ansichten, `Ctrl+Mausrad`-Zoom, ein optionaler **Liquid-Glass**-Fenstereffekt (Acryl-Unschärfe, fließende Farben, durchscheinende Glasflächen, Farbvoreinstellungen, eigene RGB-Farben und Intensität) sowie ein Settings-Tab für Theme, Fenstereffekt und Startordner.
+- **Native GPU-Oberfläche** — rahmenloses Fenster auf GPUI mit Windows-11-Schriften und -Symbolen, **Light / Dark / System**-Themes, Details- und Large-icons-Ansichten, `Ctrl+Mausrad`-Zoom, ein optionaler **Liquid-Glass**-Fenstereffekt für **Windows** (Acryl-Unschärfe, fließende Farben, durchscheinende Glasflächen, Farbvoreinstellungen, eigene RGB-Farben und Intensität) sowie ein Settings-Tab für Theme, Fenstereffekt und Startordner.
 - **Portable oder installiert** — die einzelne `.exe` ohne Installation ausführen oder den optionalen Pro-Benutzer-Installer mit Verknüpfungen, Explorer-Integration und sauberer Deinstallation nutzen.
 - **Open Source (MIT)** — in Rust geschrieben, leicht zu prüfen, zu auditieren und zu erweitern.
 
@@ -72,6 +72,36 @@ RustExplorer ist eine schnelle, native Alternative zum Windows-Explorer für all
   <img src="docs/screenshots/compress-menu.png" alt="RustExplorer-Kontextmenü mit Compress-Untermenü für ZIP, 7Z, RAR, TAR und TAR.GZ" width="100%">
 </p>
 <p align="center"><sub><strong>Integriertes Compress</strong> — ZIP, 7Z, RAR, TAR und TAR.GZ mit Fortschritt.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-dark.png" alt="RustExplorer mit dem Liquid-Glass-Effekt (nur Windows) im dunklen Design: durchscheinende Flächen über einem fließenden Farbverlauf" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass — Dunkel (nur Windows)</strong> — Acryl-Hintergrund, fließende Farben und durchscheinende Glasflächen.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-light.png" alt="RustExplorer mit dem Liquid-Glass-Effekt (nur Windows) im hellen Design" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass — Hell (nur Windows)</strong> — derselbe konfigurierbare Glaseffekt im hellen Design.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-colors.png" alt="Liquid-Glass-Farbanpassung im dunklen Design mit Voreinstellungen, Farbfeldern und RGB-Reglern" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid-Glass-Farben</strong> — Voreinstellungen, eigene RGB-Farben und Intensität werden sofort angewendet.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-colors-light.png" alt="Liquid-Glass-Farbanpassung im hellen Design" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid-Glass-Farben — Hell</strong> — dieselben Anpassungsregler im hellen Design.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-settings.png" alt="RustExplorer-Einstellungen mit dem Abschnitt Fenstereffekt und den Karten Standard und Liquid Glass (nur Windows) im dunklen Design" width="100%">
+</p>
+<p align="center"><sub><strong>Fenstereffekt-Einstellungen</strong> — zwischen Standard und Liquid Glass (nur Windows) wechseln.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-settings-light.png" alt="RustExplorer-Einstellungen mit dem Abschnitt Fenstereffekt im hellen Design" width="100%">
+</p>
+<p align="center"><sub><strong>Fenstereffekt-Einstellungen — Hell</strong> — theme-passende Einstellungen im hellen Design.</sub></p>
 
 ## Funktionen
 

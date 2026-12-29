@@ -45,7 +45,7 @@ RustExplorer est une alternative rapide et native à l’Explorateur Windows pou
 - **Miniatures vidéo** — charge une image d’affiche pour les vidéos via Windows Shell et superpose l’icône du lecteur associé dans le coin, avec un cadre pellicule style Explorer dans la grille et le même aperçu dans Quick Look.
 - **Navigation et organisation** — onglets, historique, barre d’adresse modifiable, recherche floue avec filtres `ext:`, `size:` et `type:`, recherche de contenu, étiquettes de couleur, renommage en masse, noms uniques à la copie, annuler/rétablir de base et barres de défilement verticales déplaçables dans les listes de fichiers.
 - **Glisser-déposer complet** — dans l’app, entre volets, vers les favoris de la barre latérale ou les segments parents du fil d’Ariane, vers et depuis d’autres applications via OLE natif, et entre PC et téléphone.
-- **Interface GPU native** — fenêtre sans cadre sur GPUI avec polices et icônes Windows 11, thèmes **Light / Dark / System**, vues Details et Large icons, zoom `Ctrl+molette`, un effet de fenêtre **Liquid Glass** optionnel (flou acrylique, couleurs fluides, panneaux de verre translucides, préréglages de couleurs, couleurs RGB personnalisées et intensité) et un onglet Settings pour le thème, l’effet de fenêtre et le dossier de démarrage.
+- **Interface GPU native** — fenêtre sans cadre sur GPUI avec polices et icônes Windows 11, thèmes **Light / Dark / System**, vues Details et Large icons, zoom `Ctrl+molette`, un effet de fenêtre **Liquid Glass** optionnel pour **Windows** (flou acrylique, couleurs fluides, panneaux de verre translucides, préréglages de couleurs, couleurs RGB personnalisées et intensité) et un onglet Settings pour le thème, l’effet de fenêtre et le dossier de démarrage.
 - **Portable ou installé** — exécutez le fichier unique sans installation, ou utilisez l’installateur optionnel par utilisateur avec raccourcis, intégration à l’Explorateur et désinstallation propre.
 - **Open source (MIT)** — écrit en Rust, facile à inspecter, auditer et étendre.
 
@@ -72,6 +72,36 @@ RustExplorer est une alternative rapide et native à l’Explorateur Windows pou
   <img src="docs/screenshots/compress-menu.png" alt="Menu contextuel de RustExplorer avec le sous-menu Compress montrant ZIP, 7Z, RAR, TAR et TAR.GZ" width="100%">
 </p>
 <p align="center"><sub><strong>Compress intégré</strong> — ZIP, 7Z, RAR, TAR et TAR.GZ avec progression.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-dark.png" alt="RustExplorer avec l’effet Liquid Glass (Windows uniquement) en thème sombre : panneaux translucides sur un fond de couleurs fluides" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass — Sombre (Windows uniquement)</strong> — fond acrylique, couleurs fluides et panneaux de verre translucides.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-light.png" alt="RustExplorer avec l’effet Liquid Glass (Windows uniquement) en thème clair" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass — Clair (Windows uniquement)</strong> — le même effet de verre configurable en thème clair.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-colors.png" alt="Panneau de personnalisation des couleurs Liquid Glass en thème sombre avec préréglages, emplacements de couleur et curseurs RGB" width="100%">
+</p>
+<p align="center"><sub><strong>Couleurs Liquid Glass</strong> — préréglages, couleurs RGB personnalisées et intensité appliqués instantanément.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-colors-light.png" alt="Panneau de personnalisation des couleurs Liquid Glass en thème clair" width="100%">
+</p>
+<p align="center"><sub><strong>Couleurs Liquid Glass — Clair</strong> — les mêmes contrôles de personnalisation en thème clair.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-settings.png" alt="Paramètres de RustExplorer montrant la section Effet de fenêtre avec les cartes Standard et Liquid Glass (Windows uniquement) en thème sombre" width="100%">
+</p>
+<p align="center"><sub><strong>Paramètres d’effet de fenêtre</strong> — basculez entre Standard et Liquid Glass (Windows uniquement).</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-settings-light.png" alt="Paramètres de RustExplorer montrant la section Effet de fenêtre en thème clair" width="100%">
+</p>
+<p align="center"><sub><strong>Paramètres d’effet de fenêtre — Clair</strong> — paramètres adaptés au thème clair.</sub></p>
 
 ## Fonctionnalités
 

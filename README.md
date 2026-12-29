@@ -45,7 +45,7 @@ RustExplorer is a fast, native alternative to Windows Explorer for people who wa
 - **Video thumbnails** — loads a poster frame for video files through the Windows Shell and overlays the associated player icon in the corner, with Explorer-style filmstrip frames in the grid and the same preview in Quick Look.
 - **Navigation and organization** — tabs, history, editable address bar, fuzzy search with `ext:`, `size:`, and `type:` filters, content search, color tags, bulk rename, unique copy names, basic undo/redo, and draggable vertical scrollbars in file lists.
 - **Full drag & drop** — inside the app, between panes, onto sidebar favorites or ancestor breadcrumb segments in the address bar, to and from other applications through native OLE drag & drop, and between PC and phone.
-- **Native GPU interface** — frameless window on GPUI with Windows 11 fonts and icons, **Light / Dark / System** themes, Details and Large icons views, `Ctrl+wheel` zoom, an optional **Liquid Glass** window effect (Acrylic blur, flowing color, translucent glass panels, color presets, custom RGB colors and intensity), and a Settings tab for theme, window effect, and start folder.
+- **Native GPU interface** — frameless window on GPUI with Windows 11 fonts and icons, **Light / Dark / System** themes, Details and Large icons views, `Ctrl+wheel` zoom, an optional **Liquid Glass** window effect for **Windows** (Acrylic blur, flowing color, translucent glass panels, color presets, custom RGB colors and intensity), and a Settings tab for theme, window effect, and start folder.
 - **Portable or installed** — run the single executable with no installation, or use the optional per-user installer with shortcuts, Explorer integration, and a clean uninstaller.
 - **Open source (MIT)** — written in Rust, easy to inspect, audit, and extend.
 
@@ -72,6 +72,36 @@ RustExplorer is a fast, native alternative to Windows Explorer for people who wa
   <img src="docs/screenshots/compress-menu.png" alt="RustExplorer context menu with Compress submenu showing ZIP, 7Z, RAR, TAR, and TAR.GZ" width="100%">
 </p>
 <p align="center"><sub><strong>Built-in Compress</strong> — ZIP, 7Z, RAR, TAR, and TAR.GZ with progress.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-dark.png" alt="RustExplorer with the Windows-only Liquid Glass effect in dark theme: translucent panels over a flowing color backdrop" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass — Dark (Windows only)</strong> — Acrylic backdrop, flowing colors, and translucent glass panels.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-light.png" alt="RustExplorer with the Windows-only Liquid Glass effect in light theme" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass — Light (Windows only)</strong> — the same configurable glass effect in the light theme.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-colors.png" alt="Liquid Glass color customization panel in dark theme with presets, color slots and RGB sliders" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass colors</strong> — presets, custom RGB colors, and intensity controls applied instantly.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-colors-light.png" alt="Liquid Glass color customization panel in light theme" width="100%">
+</p>
+<p align="center"><sub><strong>Liquid Glass colors — Light</strong> — the same customization controls in the light theme.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-settings.png" alt="RustExplorer Settings showing the Window effect section with Standard and Windows-only Liquid Glass cards in dark theme" width="100%">
+</p>
+<p align="center"><sub><strong>Window effect settings</strong> — switch between Standard and Windows-only Liquid Glass.</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/liquid-glass-settings-light.png" alt="RustExplorer Settings showing the Window effect section in light theme" width="100%">
+</p>
+<p align="center"><sub><strong>Window effect settings — Light</strong> — theme-aware settings in the light palette.</sub></p>
 
 ## Features
 

@@ -13,6 +13,15 @@ pub(crate) enum CaptionAction {
     Close,
 }
 
+/// Apply the window backdrop corresponding to the selected visual effect.
+pub(crate) fn apply_window_effect(window: &Window, effect: WindowEffect) {
+    let appearance = match effect {
+        WindowEffect::Standard => gpui::WindowBackgroundAppearance::Opaque,
+        WindowEffect::LiquidGlass => gpui::WindowBackgroundAppearance::Blurred,
+    };
+    window.set_background_appearance(appearance);
+}
+
 #[cfg(target_os = "windows")]
 pub(crate) fn current_window_hwnd() -> *mut core::ffi::c_void {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;

@@ -56,6 +56,7 @@ impl FinderView {
         let theme = self.theme;
         let theme_preference = self.theme_preference;
         let resolved_theme = self.resolved_theme;
+        let window_effect = self.window_effect;
         let language_preference = self.language_preference;
         let start_folder = self.start_folder_setting.clone();
         let start_edit = self.settings_start_edit.clone();
@@ -136,6 +137,132 @@ impl FinderView {
         } else {
             None
         };
+
+        let effect_options = [
+            (
+                WindowEffect::Standard,
+                Key::EffectStandard,
+                Key::EffectStandardDesc,
+            ),
+            (
+                WindowEffect::LiquidGlass,
+                Key::EffectLiquidGlass,
+                Key::EffectLiquidGlassDesc,
+            ),
+        ];
+        let effect_cards = effect_options
+            .into_iter()
+            .map(|(effect, title_key, desc_key)| {
+                let selected = window_effect == effect;
+                let title = tr(title_key);
+                let desc = tr(desc_key);
+                let swatch: gpui::AnyElement = match effect {
+                    WindowEffect::Standard => div()
+                        .h(px(30.))
+                        .w_full()
+                        .rounded(px(5.))
+                        .bg(theme.bg_primary)
+                        .border_1()
+                        .border_color(theme.border)
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(6.))
+                        .child(
+                            div()
+                                .w(px(46.))
+                                .h(px(16.))
+                                .rounded(px(3.))
+                                .bg(theme.bg_secondary),
+                        )
+                        .child(div().w(px(34.)).h(px(6.)).rounded(px(3.)).bg(theme.border))
+                        .into_any_element(),
+                    WindowEffect::LiquidGlass => div()
+                        .relative()
+                        .h(px(30.))
+                        .w_full()
+                        .rounded(px(5.))
+                        .overflow_hidden()
+                        .bg(gpui::linear_gradient(
+                            120.,
+                            gpui::linear_color_stop(gpui::rgba(0x7b4dffff), 0.0),
+                            gpui::linear_color_stop(gpui::rgba(0x18c8ffff), 1.0),
+                        ))
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(6.))
+                                .top(px(6.))
+                                .w(px(46.))
+                                .h(px(18.))
+                                .rounded(px(4.))
+                                .bg(gpui::rgba(0xffffff30))
+                                .border_1()
+                                .border_color(gpui::rgba(0xffffff70)),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(58.))
+                                .top(px(8.))
+                                .w(px(34.))
+                                .h(px(6.))
+                                .rounded(px(3.))
+                                .bg(gpui::rgba(0xffffff66)),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(58.))
+                                .top(px(17.))
+                                .w(px(24.))
+                                .h(px(5.))
+                                .rounded(px(3.))
+                                .bg(gpui::rgba(0xffffff44)),
+                        )
+                        .into_any_element(),
+                };
+                div()
+                    .id(gpui::ElementId::Name(
+                        format!("settings-effect-{}", effect.label()).into(),
+                    ))
+                    .flex_1()
+                    .min_w(px(190.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(if selected { theme.accent } else { theme.border })
+                    .bg(if selected {
+                        gpui::rgba(0xE6394626)
+                    } else {
+                        theme.bg_primary
+                    })
+                    .hover(|s| s.bg(theme.bg_hover))
+                    .cursor_pointer()
+                    .p_3()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(swatch)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(div().text_sm().text_color(theme.text_primary).child(title))
+                            .child(
+                                div()
+                                    .font_family(X_ICON_FONT)
+                                    .text_size(px(12.))
+                                    .text_color(theme.accent)
+                                    .child(if selected { "\u{E73E}" } else { "" }),
+                            ),
+                    )
+                    .child(div().text_xs().text_color(theme.text_secondary).child(desc))
+                    .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                        this.set_window_effect(effect, cx);
+                    }))
+            })
+            .collect::<Vec<_>>();
 
         let language_options: Vec<(LanguagePreference, &'static str, &'static str)> =
             std::iter::once((
@@ -369,6 +496,261 @@ impl FinderView {
                 this.child(div().text_xs().text_color(theme.text_secondary).child(hint))
             });
 
+        let effect_section = section_style(tr(Key::EffectTitle), tr(Key::EffectDesc))
+            .child(div().flex().gap(px(10.)).children(effect_cards));
+
+        let glass_section = if window_effect == WindowEffect::LiquidGlass {
+            let colors = self.liquid_glass_settings.colors;
+            let color_slot = self.liquid_color_slot.min(3);
+            let presets: [(&'static str, Key, [[u8; 3]; 4]); 6] = [
+                ("aurora", Key::GlassPresetAurora, DEFAULT_GLASS_COLORS),
+                (
+                    "crimson",
+                    Key::GlassPresetCrimson,
+                    [[255, 42, 74], [255, 94, 58], [255, 158, 64], [173, 32, 74]],
+                ),
+                (
+                    "ocean",
+                    Key::GlassPresetOcean,
+                    [
+                        [38, 208, 255],
+                        [24, 120, 255],
+                        [64, 255, 213],
+                        [110, 88, 255],
+                    ],
+                ),
+                (
+                    "violet",
+                    Key::GlassPresetViolet,
+                    [
+                        [176, 92, 255],
+                        [255, 92, 214],
+                        [86, 126, 255],
+                        [72, 224, 255],
+                    ],
+                ),
+                (
+                    "sunset",
+                    Key::GlassPresetSunset,
+                    [
+                        [255, 176, 64],
+                        [255, 103, 86],
+                        [255, 64, 150],
+                        [143, 80, 255],
+                    ],
+                ),
+                (
+                    "emerald",
+                    Key::GlassPresetEmerald,
+                    [
+                        [48, 255, 170],
+                        [22, 190, 150],
+                        [60, 224, 255],
+                        [140, 255, 96],
+                    ],
+                ),
+            ];
+            let selected_preset = presets
+                .iter()
+                .find(|(_, _, preset_colors)| *preset_colors == colors)
+                .map(|(_, key, _)| *key);
+            let mut preset_chips: Vec<gpui::AnyElement> = presets
+                .into_iter()
+                .map(|(id, key, preset_colors)| {
+                    let selected = selected_preset == Some(key);
+                    let dots = preset_colors.into_iter().map(|c| {
+                        let rgb = ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | c[2] as u32;
+                        div()
+                            .w(px(10.))
+                            .h(px(10.))
+                            .rounded(px(5.))
+                            .bg(gpui::rgb(rgb))
+                    });
+                    div()
+                        .id(gpui::ElementId::Name(
+                            format!("settings-glass-preset-{}", id).into(),
+                        ))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(if selected { theme.accent } else { theme.border })
+                        .bg(if selected {
+                            gpui::rgba(0xE6394626)
+                        } else {
+                            theme.bg_primary
+                        })
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .cursor_pointer()
+                        .px_2()
+                        .py_1()
+                        .child(div().flex().items_center().gap(px(2.)).children(dots))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(if selected {
+                                    theme.accent
+                                } else {
+                                    theme.text_primary
+                                })
+                                .child(tr(key)),
+                        )
+                        .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                            this.apply_liquid_glass_colors(preset_colors, cx);
+                        }))
+                        .into_any_element()
+                })
+                .collect();
+            if selected_preset.is_none() {
+                preset_chips.push(
+                    div()
+                        .flex()
+                        .items_center()
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(theme.accent)
+                        .bg(gpui::rgba(0xE6394626))
+                        .px_2()
+                        .py_1()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.accent)
+                                .child(tr(Key::GlassPresetCustom)),
+                        )
+                        .into_any_element(),
+                );
+            }
+            let slot_labels = [
+                Key::GlassColorOne,
+                Key::GlassColorTwo,
+                Key::GlassColorThree,
+                Key::GlassColorFour,
+            ];
+            let slot_cards = (0..4)
+                .map(|index| {
+                    let color = colors[index];
+                    let selected = index == color_slot;
+                    let rgb =
+                        ((color[0] as u32) << 16) | ((color[1] as u32) << 8) | color[2] as u32;
+                    let hex = format!("#{:02X}{:02X}{:02X}", color[0], color[1], color[2]);
+                    div()
+                        .id(gpui::ElementId::Name(
+                            format!("settings-glass-color-{}", index).into(),
+                        ))
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(if selected { theme.accent } else { theme.border })
+                        .bg(if selected {
+                            gpui::rgba(0xE6394626)
+                        } else {
+                            theme.bg_primary
+                        })
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .cursor_pointer()
+                        .p_2()
+                        .child(
+                            div()
+                                .h(px(30.))
+                                .w_full()
+                                .rounded(px(5.))
+                                .bg(gpui::rgb(rgb))
+                                .border_1()
+                                .border_color(gpui::rgba(0xffffff44)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.text_primary)
+                                        .child(tr(slot_labels[index])),
+                                )
+                                .child(div().text_xs().text_color(theme.text_secondary).child(hex)),
+                        )
+                        .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                            this.select_liquid_color_slot(index, cx);
+                        }))
+                        .into_any_element()
+                })
+                .collect::<Vec<_>>();
+            let selected_color = colors[color_slot];
+            let rgb_sliders = [
+                (GlassSlider::Red, "R", selected_color[0]),
+                (GlassSlider::Green, "G", selected_color[1]),
+                (GlassSlider::Blue, "B", selected_color[2]),
+            ]
+            .into_iter()
+            .map(|(slider, label, value)| {
+                let id = match slider {
+                    GlassSlider::Red => "settings-glass-slider-red",
+                    GlassSlider::Green => "settings-glass-slider-green",
+                    GlassSlider::Blue => "settings-glass-slider-blue",
+                    _ => "settings-glass-slider",
+                };
+                self.render_glass_slider(
+                    id,
+                    slider,
+                    label.to_string(),
+                    value.to_string(),
+                    &theme,
+                    cx,
+                )
+            })
+            .collect::<Vec<_>>();
+            let intensity_value = self.liquid_glass_settings.intensity.round() as i32;
+            let intensity_slider = self.render_glass_slider(
+                "settings-glass-slider-intensity",
+                GlassSlider::Intensity,
+                tr(Key::GlassIntensity).to_string(),
+                format!("{}%", intensity_value),
+                &theme,
+                cx,
+            );
+            let reset_button = settings_button(
+                "settings-glass-reset",
+                tr(Key::Reset),
+                false,
+                true,
+                &theme,
+                cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                    this.reset_liquid_glass_settings(cx);
+                }),
+            )
+            .into_any_element();
+            Some(
+                section_style(tr(Key::GlassColorsTitle), tr(Key::GlassColorsDesc))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_secondary)
+                                    .child(tr(Key::GlassPresets)),
+                            )
+                            .child(div().flex().flex_wrap().gap(px(8.)).children(preset_chips)),
+                    )
+                    .child(div().flex().gap(px(10.)).children(slot_cards))
+                    .child(div().flex().flex_col().gap_1().children(rgb_sliders))
+                    .child(div().h(px(1.)).w_full().bg(theme.border))
+                    .child(intensity_slider)
+                    .child(div().flex().justify_end().child(reset_button)),
+            )
+        } else {
+            None
+        };
+
         let language_section = section_style(tr(Key::LanguageTitle), tr(Key::LanguageDesc))
             .child(
                 div()
@@ -584,6 +966,8 @@ impl FinderView {
                             ),
                     )
                     .child(appearance_section)
+                    .child(effect_section)
+                    .when_some(glass_section, |this, section| this.child(section))
                     .child(language_section)
                     .child(start_section)
                     .child(updates_section),

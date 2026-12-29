@@ -1,6 +1,7 @@
 use super::*;
 
 mod file_list;
+mod liquid_glass;
 mod overlays;
 mod preview;
 mod recycle_bin;
@@ -12,6 +13,10 @@ mod widgets;
 
 impl Render for FinderView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.applied_window_effect != Some(self.window_effect) {
+            apply_window_effect(window, self.window_effect);
+            self.applied_window_effect = Some(self.window_effect);
+        }
         self.saved_left_scroll = self.left_scroll.0.borrow().base_handle.offset();
         self.saved_left_grid_scroll = self.left_grid_scroll.0.borrow().base_handle.offset();
         self.saved_right_scroll = self.right_scroll.0.borrow().base_handle.offset();
@@ -67,6 +72,8 @@ impl Render for FinderView {
         let grid_columns = (((pane_width - 8.0) / (grid_card_width + 8.0)).floor() as usize).max(1);
         self.last_grid_columns = grid_columns;
 
+        let liquid_background = self.render_liquid_glass_background(window);
+
         // Build each section before assembling the tree (each helper borrows `self` in turn).
         let is_settings = self.is_settings_tab();
         let is_recycle_bin = self.is_recycle_bin_tab();
@@ -107,8 +114,12 @@ impl Render for FinderView {
         let progress_overlay = self.render_progress_dialog();
 
         div()
+            .relative()
             .size_full()
             .bg(theme.bg_primary)
+            .when_some(liquid_background, |this, background| {
+                this.child(background)
+            })
             .flex()
             .flex_col()
             .track_focus(&self.focus_handle)

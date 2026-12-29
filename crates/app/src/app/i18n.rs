@@ -285,12 +285,12 @@ define_i18n! {
     ],
     EffectLiquidGlass: ["Liquid Glass", "Vidrio líquido", "Verre liquide", "Liquid Glass", "Vidro líquido", "Жидкое стекло"],
     EffectLiquidGlassDesc: [
-        "Acrylic blur, flowing color and translucent glass panels",
-        "Desenfoque acrílico, color en movimiento y paneles de vidrio translúcidos",
-        "Flou acrylique, couleurs fluides et panneaux de verre translucides",
-        "Acryl-Unschärfe, fließende Farben und durchscheinende Glasflächen",
-        "Desfoque acrílico, cores em movimento e painéis de vidro translúcidos",
-        "Акриловое размытие, переливающийся цвет и полупрозрачные стеклянные панели"
+        "Windows only: Acrylic blur, flowing color and translucent glass panels",
+        "Solo Windows: desenfoque acrílico, color en movimiento y paneles de vidrio translúcidos",
+        "Windows uniquement : flou acrylique, couleurs fluides et panneaux de verre translucides",
+        "Nur Windows: Acryl-Unschärfe, fließende Farben und durchscheinende Glasflächen",
+        "Somente Windows: desfoque acrílico, cores em movimento e painéis de vidro translúcidos",
+        "Только Windows: акриловое размытие, переливающийся цвет и полупрозрачные стеклянные панели"
     ],
     EffectUpdated: ["Window effect: {0}", "Efecto de ventana: {0}", "Effet de fenêtre : {0}", "Fenstereffekt: {0}", "Efeito da janela: {0}", "Эффект окна: {0}"],
     GlassColorsTitle: ["Liquid Glass colors", "Colores de Liquid Glass", "Couleurs de Liquid Glass", "Liquid-Glass-Farben", "Cores do Liquid Glass", "Цвета Liquid Glass"],

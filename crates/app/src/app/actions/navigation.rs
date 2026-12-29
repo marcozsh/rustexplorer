@@ -6,7 +6,7 @@ impl FinderView {
     pub(crate) fn update_directory_listing(&mut self) {
         let location = self.current_location();
         self.shell_items.clear();
-        let mut entries: Vec<rustexplorer_common::FileEntry> = match &location {
+        let entries: Vec<rustexplorer_common::FileEntry> = match &location {
             Location::Fs(current_path) => {
                 // Always read the visible directory from the filesystem. The
                 // in-memory index is updated by the debounced watcher and can lag
@@ -75,31 +75,6 @@ impl FinderView {
             Location::Settings => Vec::new(),
         };
 
-        let can_go_up = match &location {
-            Location::Fs(path) => path.parent().is_some(),
-            Location::Zip { archive, inner_dir } => {
-                !inner_dir.is_empty() || archive.parent().is_some()
-            }
-            Location::Shell { crumbs } => crumbs.len() > 1,
-            Location::Settings | Location::RecycleBin => false,
-        };
-        if can_go_up {
-            entries.insert(
-                0,
-                rustexplorer_common::FileEntry::new(
-                    u64::MAX,
-                    "..",
-                    String::new(),
-                    None,
-                    rustexplorer_common::EntryKind::Directory,
-                    0,
-                    0,
-                    0,
-                    "",
-                    0,
-                ),
-            );
-        }
         self.current_listing = entries;
         self.cached_results = self.search_current_listing();
         self.apply_sort();
@@ -203,28 +178,11 @@ impl FinderView {
 
     pub(crate) fn update_right_listing(&mut self) {
         // Read directly from disk (same freshness reason as the left pane).
-        let mut entries = if self.right_path.is_dir() {
+        let entries = if self.right_path.is_dir() {
             Self::read_directory_from_fs(&self.right_path)
         } else {
             Vec::new()
         };
-        if self.right_path.parent().is_some() {
-            entries.insert(
-                0,
-                rustexplorer_common::FileEntry::new(
-                    u64::MAX - 1,
-                    "..",
-                    String::new(),
-                    None,
-                    rustexplorer_common::EntryKind::Directory,
-                    0,
-                    0,
-                    0,
-                    "",
-                    0,
-                ),
-            );
-        }
         self.right_results = entries;
     }
 

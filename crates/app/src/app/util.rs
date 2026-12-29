@@ -144,10 +144,12 @@ pub(crate) fn resolve_theme(preference: ThemePreference) -> ResolvedTheme {
     }
 }
 
-pub(crate) fn palette_for_theme(resolved: ResolvedTheme) -> ArchDarkTheme {
-    match resolved {
-        ResolvedTheme::Dark => ArchDarkTheme::dark(),
-        ResolvedTheme::Light => ArchDarkTheme::light(),
+pub(crate) fn palette_for_theme(resolved: ResolvedTheme, effect: WindowEffect) -> ArchDarkTheme {
+    match (resolved, effect) {
+        (ResolvedTheme::Dark, WindowEffect::Standard) => ArchDarkTheme::dark(),
+        (ResolvedTheme::Light, WindowEffect::Standard) => ArchDarkTheme::light(),
+        (ResolvedTheme::Dark, WindowEffect::LiquidGlass) => ArchDarkTheme::liquid_glass_dark(),
+        (ResolvedTheme::Light, WindowEffect::LiquidGlass) => ArchDarkTheme::liquid_glass_light(),
     }
 }
 
@@ -615,6 +617,16 @@ mod tests {
             start_folder: Some(PathBuf::from("C:\\Users")),
             sort_mode: Some(SortMode::Size),
             sort_descending: Some(false),
+            window_effect: WindowEffect::LiquidGlass,
+            liquid_glass: LiquidGlassSettings {
+                colors: [
+                    [255, 42, 74],
+                    [38, 208, 255],
+                    [176, 92, 255],
+                    [255, 176, 64],
+                ],
+                intensity: 80.0,
+            },
         };
         let json = serde_json::to_string(&settings).unwrap();
         assert!(json.contains("\"grid\""));
@@ -623,13 +635,16 @@ mod tests {
         assert!(json.contains("\"spanish\""));
         assert!(json.contains("\"size\""));
         assert!(json.contains("sort_descending"));
+        assert!(json.contains("\"liquid_glass\""));
         let restored: AppSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.view_mode, Some(ViewMode::Grid));
         assert_eq!(restored.theme, ThemePreference::Light);
-        assert_eq!(restored.start_folder, Some(PathBuf::from("C:\\Users")));
+        assert_eq!(restored.start_folder, Some(PathBuf::from("C:\\Users\\")));
         assert_eq!(restored.language, LanguagePreference::Spanish);
         assert_eq!(restored.sort_mode, Some(SortMode::Size));
         assert_eq!(restored.sort_descending, Some(false));
+        assert_eq!(restored.window_effect, WindowEffect::LiquidGlass);
+        assert_eq!(restored.liquid_glass, settings.liquid_glass);
         let defaulted: AppSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(defaulted.view_mode, None);
         assert_eq!(defaulted.theme, ThemePreference::System);

@@ -265,6 +265,56 @@ define_i18n! {
         "O Windows está definido atualmente como modo escuro.",
         "В Windows сейчас включён тёмный режим."
     ],
+    EffectTitle: ["Window effect", "Efecto de ventana", "Effet de fenêtre", "Fenstereffekt", "Efeito da janela", "Эффект окна"],
+    EffectDesc: [
+        "Choose the window backdrop and surface style.",
+        "Elige el fondo de ventana y el estilo de las superficies.",
+        "Choisissez l’arrière-plan de la fenêtre et le style des surfaces.",
+        "Wähle Fensterhintergrund und Oberflächenstil.",
+        "Escolha o fundo da janela e o estilo das superfícies.",
+        "Выберите фон окна и стиль поверхностей."
+    ],
+    EffectStandard: ["Standard", "Estándar", "Standard", "Standard", "Padrão", "Стандартный"],
+    EffectStandardDesc: [
+        "Opaque, flat surfaces",
+        "Superficies opacas y planas",
+        "Surfaces opaques et plates",
+        "Undurchsichtige, flache Oberflächen",
+        "Superfícies opacas e planas",
+        "Непрозрачные плоские поверхности"
+    ],
+    EffectLiquidGlass: ["Liquid Glass", "Vidrio líquido", "Verre liquide", "Liquid Glass", "Vidro líquido", "Жидкое стекло"],
+    EffectLiquidGlassDesc: [
+        "Acrylic blur, flowing color and translucent glass panels",
+        "Desenfoque acrílico, color en movimiento y paneles de vidrio translúcidos",
+        "Flou acrylique, couleurs fluides et panneaux de verre translucides",
+        "Acryl-Unschärfe, fließende Farben und durchscheinende Glasflächen",
+        "Desfoque acrílico, cores em movimento e painéis de vidro translúcidos",
+        "Акриловое размытие, переливающийся цвет и полупрозрачные стеклянные панели"
+    ],
+    EffectUpdated: ["Window effect: {0}", "Efecto de ventana: {0}", "Effet de fenêtre : {0}", "Fenstereffekt: {0}", "Efeito da janela: {0}", "Эффект окна: {0}"],
+    GlassColorsTitle: ["Liquid Glass colors", "Colores de Liquid Glass", "Couleurs de Liquid Glass", "Liquid-Glass-Farben", "Cores do Liquid Glass", "Цвета Liquid Glass"],
+    GlassColorsDesc: [
+        "Customize the flowing colors and glass intensity. Changes apply instantly.",
+        "Personaliza los colores fluidos y la intensidad del vidrio. Los cambios se aplican al instante.",
+        "Personnalisez les couleurs fluides et l’intensité du verre. Les modifications s’appliquent instantanément.",
+        "Passe die fließenden Farben und die Glasintensität an. Änderungen werden sofort übernommen.",
+        "Personalize as cores fluidas e a intensidade do vidro. As alterações são aplicadas na hora.",
+        "Настройте переливающиеся цвета и интенсивность стекла. Изменения применяются сразу."
+    ],
+    GlassPresets: ["Presets", "Preajustes", "Préréglages", "Voreinstellungen", "Predefinições", "Пресеты"],
+    GlassPresetAurora: ["Aurora", "Aurora", "Aurore", "Polarlicht", "Aurora", "Аврора"],
+    GlassPresetCrimson: ["Crimson", "Carmesí", "Cramoisi", "Karmesin", "Carmesim", "Багровый"],
+    GlassPresetOcean: ["Ocean", "Océano", "Océan", "Ozean", "Oceano", "Океан"],
+    GlassPresetViolet: ["Violet", "Violeta", "Violet", "Violett", "Violeta", "Фиолетовый"],
+    GlassPresetSunset: ["Sunset", "Atardecer", "Coucher de soleil", "Sonnenuntergang", "Pôr do sol", "Закат"],
+    GlassPresetEmerald: ["Emerald", "Esmeralda", "Émeraude", "Smaragd", "Esmeralda", "Изумруд"],
+    GlassPresetCustom: ["Custom", "Personalizado", "Personnalisé", "Benutzerdefiniert", "Personalizado", "Пользовательский"],
+    GlassColorOne: ["Color 1", "Color 1", "Couleur 1", "Farbe 1", "Cor 1", "Цвет 1"],
+    GlassColorTwo: ["Color 2", "Color 2", "Couleur 2", "Farbe 2", "Cor 2", "Цвет 2"],
+    GlassColorThree: ["Color 3", "Color 3", "Couleur 3", "Farbe 3", "Cor 3", "Цвет 3"],
+    GlassColorFour: ["Color 4", "Color 4", "Couleur 4", "Farbe 4", "Cor 4", "Цвет 4"],
+    GlassIntensity: ["Intensity", "Intensidad", "Intensité", "Intensität", "Intensidade", "Интенсивность"],
     LanguageTitle: ["Language", "Idioma", "Langue", "Sprache", "Idioma", "Язык"],
     LanguageDesc: [
         "Choose the app language. System follows the Windows display language.",

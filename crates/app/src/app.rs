@@ -95,6 +95,15 @@ pub(crate) struct FinderView {
     // Appearance & settings
     theme_preference: ThemePreference,
     resolved_theme: ResolvedTheme,
+    window_effect: WindowEffect,
+    applied_window_effect: Option<WindowEffect>,
+    /// Cached procedural backdrop for Liquid Glass, keyed by resolved theme.
+    liquid_glass_backdrop: Option<(ResolvedTheme, Arc<RenderImage>)>,
+    liquid_glass_glows: Option<([[u8; 3]; 3], Vec<Arc<RenderImage>>)>,
+    liquid_glass_settings: LiquidGlassSettings,
+    liquid_color_slot: usize,
+    glass_slider_drag: Option<GlassSliderDragState>,
+    glass_slider_track_bounds: [Rc<RefCell<Option<Bounds<gpui::Pixels>>>>; 4],
     /// Persisted language choice (`System` follows the Windows display language).
     language_preference: LanguagePreference,
     /// Resolved UI language currently in use.
@@ -343,6 +352,8 @@ impl FinderView {
         let initial_sort_descending = settings.sort_descending.unwrap_or(true);
         let theme_preference = settings.theme;
         let resolved_theme = resolve_theme(theme_preference);
+        let window_effect = settings.window_effect;
+        let liquid_glass_settings = settings.liquid_glass;
         let language_preference = settings.language;
         let language = language_preference.resolve();
         set_language(language);
@@ -361,7 +372,7 @@ impl FinderView {
         };
 
         let mut view = Self {
-            theme: palette_for_theme(resolved_theme),
+            theme: palette_for_theme(resolved_theme, window_effect),
             search_input: TextInputState::new(String::new()),
             search_focused: false,
             current_listing: Vec::new(),
@@ -381,6 +392,19 @@ impl FinderView {
             last_grid_columns: 1,
             theme_preference,
             resolved_theme,
+            window_effect,
+            applied_window_effect: None,
+            liquid_glass_backdrop: None,
+            liquid_glass_glows: None,
+            liquid_glass_settings,
+            liquid_color_slot: 0,
+            glass_slider_drag: None,
+            glass_slider_track_bounds: [
+                Rc::new(RefCell::new(None)),
+                Rc::new(RefCell::new(None)),
+                Rc::new(RefCell::new(None)),
+                Rc::new(RefCell::new(None)),
+            ],
             language_preference,
             language,
             start_folder_setting: settings.start_folder.clone(),
@@ -609,7 +633,7 @@ impl FinderView {
         let resolved = detect_system_theme();
         if resolved != self.resolved_theme {
             self.resolved_theme = resolved;
-            self.theme = palette_for_theme(resolved);
+            self.theme = palette_for_theme(resolved, self.window_effect);
             cx.notify();
         }
     }

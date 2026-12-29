@@ -51,6 +51,58 @@ pub(crate) enum ResolvedTheme {
     Light,
 }
 
+/// Window backdrop and surface treatment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum WindowEffect {
+    #[default]
+    Standard,
+    LiquidGlass,
+}
+
+impl WindowEffect {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            WindowEffect::Standard => "standard",
+            WindowEffect::LiquidGlass => "liquid_glass",
+        }
+    }
+}
+
+/// Default Aurora palette for the Liquid Glass backdrop.
+pub(crate) const DEFAULT_GLASS_COLORS: [[u8; 3]; 4] = [
+    [255, 31, 107],
+    [15, 184, 255],
+    [115, 71, 255],
+    [255, 107, 51],
+];
+
+fn default_glass_colors() -> [[u8; 3]; 4] {
+    DEFAULT_GLASS_COLORS
+}
+
+fn default_glass_intensity() -> f32 {
+    72.0
+}
+
+/// Customizable colors and intensity settings for Liquid Glass.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct LiquidGlassSettings {
+    #[serde(default = "default_glass_colors")]
+    pub(crate) colors: [[u8; 3]; 4],
+    #[serde(default = "default_glass_intensity")]
+    pub(crate) intensity: f32,
+}
+
+impl Default for LiquidGlassSettings {
+    fn default() -> Self {
+        Self {
+            colors: DEFAULT_GLASS_COLORS,
+            intensity: default_glass_intensity(),
+        }
+    }
+}
+
 /// Persistent application preferences (`%LOCALAPPDATA%\RustExplorer\settings.json`).
 #[derive(Clone, Serialize, Deserialize, Default)]
 pub(crate) struct AppSettings {
@@ -70,6 +122,12 @@ pub(crate) struct AppSettings {
     /// Remembered sort direction (`None` defaults to descending).
     #[serde(default)]
     pub(crate) sort_descending: Option<bool>,
+    /// Window backdrop and glass treatment.
+    #[serde(default)]
+    pub(crate) window_effect: WindowEffect,
+    /// Colors, intensity and speed for Liquid Glass.
+    #[serde(default)]
+    pub(crate) liquid_glass: LiquidGlassSettings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +185,38 @@ pub(crate) struct ScrollbarDragState {
     pub(crate) thumb_height: f32,
     pub(crate) grab_offset: f32,
     pub(crate) max_scroll: f32,
+}
+
+/// Sliders in Settings -> Liquid Glass colors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GlassSlider {
+    Red,
+    Green,
+    Blue,
+    Intensity,
+}
+
+impl GlassSlider {
+    pub(crate) fn index(self) -> usize {
+        match self {
+            GlassSlider::Red => 0,
+            GlassSlider::Green => 1,
+            GlassSlider::Blue => 2,
+            GlassSlider::Intensity => 3,
+        }
+    }
+
+    pub(crate) fn is_color_channel(self) -> bool {
+        matches!(
+            self,
+            GlassSlider::Red | GlassSlider::Green | GlassSlider::Blue
+        )
+    }
+}
+
+pub(crate) struct GlassSliderDragState {
+    pub(crate) slider: GlassSlider,
+    pub(crate) track_bounds: gpui::Bounds<gpui::Pixels>,
 }
 
 #[derive(Clone)]

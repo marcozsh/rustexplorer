@@ -258,6 +258,217 @@ impl ArchDarkTheme {
         }
     }
 
+    pub fn liquid_glass_dark() -> Self {
+        let mut theme = Self::dark();
+        theme.bg_primary = Rgba {
+            r: 0.035,
+            g: 0.045,
+            b: 0.085,
+            a: 0.42,
+        };
+        theme.bg_secondary = Rgba {
+            r: 0.06,
+            g: 0.08,
+            b: 0.15,
+            a: 0.50,
+        };
+        theme.bg_tertiary = Rgba {
+            r: 0.22,
+            g: 0.28,
+            b: 0.46,
+            a: 0.42,
+        };
+        theme.bg_hover = Rgba {
+            r: 0.72,
+            g: 0.82,
+            b: 1.0,
+            a: 0.12,
+        };
+        theme.bg_overlay = Rgba {
+            r: 0.05,
+            g: 0.07,
+            b: 0.14,
+            a: 0.86,
+        };
+        theme.glass_light = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.18,
+        };
+        theme.glass_dark = Rgba {
+            r: 0.0,
+            g: 0.02,
+            b: 0.08,
+            a: 0.30,
+        };
+        theme.text_primary = rgb(0xf7f9ff);
+        theme.text_secondary = rgb(0xc6cee3);
+        theme.text_accent = rgb(0xffa0ad);
+        theme.accent_bright = rgb(0xff6472);
+        theme.border = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.20,
+        };
+        theme.border_light = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.34,
+        };
+        theme.scrollbar = Rgba {
+            r: 0.82,
+            g: 0.90,
+            b: 1.0,
+            a: 0.36,
+        };
+        theme.top_bar_bg = Rgba {
+            r: 0.045,
+            g: 0.06,
+            b: 0.12,
+            a: 0.56,
+        };
+        theme.tab_bar_bg = Rgba {
+            r: 0.025,
+            g: 0.035,
+            b: 0.075,
+            a: 0.40,
+        };
+        theme.field_bg = Rgba {
+            r: 0.08,
+            g: 0.10,
+            b: 0.19,
+            a: 0.55,
+        };
+        theme.field_hover = Rgba {
+            r: 0.13,
+            g: 0.16,
+            b: 0.28,
+            a: 0.68,
+        };
+        theme.hover_bg = gpui::rgba(0xffffff1c);
+        theme.active_bg = gpui::rgba(0xffffff2c);
+        theme.chrome_border = gpui::rgba(0xffffff30);
+        theme.chrome_text = rgb(0xf7f9ff);
+        theme.chrome_text_dim = rgb(0xc6cee3);
+        theme.chrome_text_disabled = rgb(0x8a93ab);
+        theme.menu_bg = Rgba {
+            r: 0.055,
+            g: 0.075,
+            b: 0.14,
+            a: 0.90,
+        };
+        theme.selection_bg = gpui::rgba(0xE6394658);
+        theme
+    }
+
+    pub fn liquid_glass_light() -> Self {
+        let mut theme = Self::light();
+        theme.bg_primary = Rgba {
+            r: 0.95,
+            g: 0.97,
+            b: 1.0,
+            a: 0.50,
+        };
+        theme.bg_secondary = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.42,
+        };
+        theme.bg_tertiary = Rgba {
+            r: 0.74,
+            g: 0.84,
+            b: 1.0,
+            a: 0.42,
+        };
+        theme.bg_hover = Rgba {
+            r: 0.10,
+            g: 0.16,
+            b: 0.32,
+            a: 0.08,
+        };
+        theme.bg_overlay = Rgba {
+            r: 0.98,
+            g: 0.99,
+            b: 1.0,
+            a: 0.86,
+        };
+        theme.glass_light = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.55,
+        };
+        theme.glass_dark = Rgba {
+            r: 0.10,
+            g: 0.18,
+            b: 0.34,
+            a: 0.10,
+        };
+        theme.text_primary = rgb(0x141a2b);
+        theme.text_secondary = rgb(0x3b4760);
+        theme.text_accent = rgb(0xb82432);
+        theme.border = Rgba {
+            r: 0.14,
+            g: 0.22,
+            b: 0.42,
+            a: 0.18,
+        };
+        theme.border_light = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.65,
+        };
+        theme.scrollbar = Rgba {
+            r: 0.10,
+            g: 0.18,
+            b: 0.35,
+            a: 0.30,
+        };
+        theme.top_bar_bg = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.46,
+        };
+        theme.tab_bar_bg = Rgba {
+            r: 0.90,
+            g: 0.94,
+            b: 1.0,
+            a: 0.34,
+        };
+        theme.field_bg = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.55,
+        };
+        theme.field_hover = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.72,
+        };
+        theme.hover_bg = gpui::rgba(0x0a163018);
+        theme.active_bg = gpui::rgba(0x0a163028);
+        theme.chrome_border = gpui::rgba(0x10204030);
+        theme.chrome_text = rgb(0x141a2b);
+        theme.chrome_text_dim = rgb(0x3b4760);
+        theme.chrome_text_disabled = rgb(0x7c879e);
+        theme.menu_bg = Rgba {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 0.88,
+        };
+        theme.selection_bg = gpui::rgba(0xE6394636);
+        theme
+    }
+
     pub fn new() -> Self {
         Self::dark()
     }

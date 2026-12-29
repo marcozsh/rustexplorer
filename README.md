@@ -45,7 +45,7 @@ RustExplorer is a fast, native alternative to Windows Explorer for people who wa
 - **Video thumbnails** — loads a poster frame for video files through the Windows Shell and overlays the associated player icon in the corner, with Explorer-style filmstrip frames in the grid and the same preview in Quick Look.
 - **Navigation and organization** — tabs, history, editable address bar, fuzzy search with `ext:`, `size:`, and `type:` filters, content search, color tags, bulk rename, unique copy names, basic undo/redo, and draggable vertical scrollbars in file lists.
 - **Full drag & drop** — inside the app, between panes, onto sidebar favorites or ancestor breadcrumb segments in the address bar, to and from other applications through native OLE drag & drop, and between PC and phone.
-- **Native GPU interface** — frameless window on GPUI with Windows 11 fonts and icons, **Light / Dark / System** themes, Details and Large icons views, `Ctrl+wheel` zoom, and a Settings tab for theme and start folder.
+- **Native GPU interface** — frameless window on GPUI with Windows 11 fonts and icons, **Light / Dark / System** themes, Details and Large icons views, `Ctrl+wheel` zoom, an optional **Liquid Glass** window effect (Acrylic blur, flowing color, translucent glass panels, color presets, custom RGB colors and intensity), and a Settings tab for theme, window effect, and start folder.
 - **Portable or installed** — run the single executable with no installation, or use the optional per-user installer with shortcuts, Explorer integration, and a clean uninstaller.
 - **Open source (MIT)** — written in Rust, easy to inspect, audit, and extend.
 

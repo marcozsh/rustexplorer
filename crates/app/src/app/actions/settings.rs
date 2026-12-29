@@ -15,6 +15,8 @@ impl FinderView {
         settings.start_folder = self.start_folder_setting.clone();
         settings.sort_mode = Some(self.sort_mode);
         settings.sort_descending = Some(self.sort_descending);
+        settings.window_effect = self.window_effect;
+        settings.liquid_glass = self.liquid_glass_settings;
         if let Err(error) = save_app_settings(&settings) {
             tracing::warn!("Failed to save settings: {}", error);
         }
@@ -31,7 +33,7 @@ impl FinderView {
         }
         self.theme_preference = preference;
         self.resolved_theme = resolved;
-        self.theme = palette_for_theme(resolved);
+        self.theme = palette_for_theme(resolved, self.window_effect);
         self.persist_settings();
         self.status_text = SharedString::from(tf(
             Key::ThemeUpdated,
@@ -41,6 +43,137 @@ impl FinderView {
                 ThemePreference::System => Key::ThemeSystem,
             })],
         ));
+        cx.notify();
+    }
+
+    pub(crate) fn set_window_effect(&mut self, effect: WindowEffect, cx: &mut Context<Self>) {
+        if self.window_effect == effect {
+            return;
+        }
+        self.window_effect = effect;
+        self.theme = palette_for_theme(self.resolved_theme, effect);
+        self.persist_settings();
+        let label = match effect {
+            WindowEffect::Standard => tr(Key::EffectStandard),
+            WindowEffect::LiquidGlass => tr(Key::EffectLiquidGlass),
+        };
+        self.status_text = SharedString::from(tf(Key::EffectUpdated, &[label]));
+        cx.notify();
+    }
+
+    pub(crate) fn invalidate_liquid_glass_assets(&mut self) {
+        if let Some((_, old)) = self.liquid_glass_backdrop.take() {
+            self.pending_drop_images.push(old);
+        }
+        if let Some((_, old)) = self.liquid_glass_glows.take() {
+            self.pending_drop_images.extend(old);
+        }
+    }
+
+    pub(crate) fn apply_liquid_glass_colors(
+        &mut self,
+        colors: [[u8; 3]; 4],
+        cx: &mut Context<Self>,
+    ) {
+        if self.liquid_glass_settings.colors == colors {
+            return;
+        }
+        self.liquid_glass_settings.colors = colors;
+        self.invalidate_liquid_glass_assets();
+        self.persist_settings();
+        cx.notify();
+    }
+
+    pub(crate) fn reset_liquid_glass_settings(&mut self, cx: &mut Context<Self>) {
+        self.liquid_glass_settings = LiquidGlassSettings::default();
+        self.invalidate_liquid_glass_assets();
+        self.persist_settings();
+        cx.notify();
+    }
+
+    pub(crate) fn select_liquid_color_slot(&mut self, slot: usize, cx: &mut Context<Self>) {
+        let slot = slot.min(3);
+        if self.liquid_color_slot != slot {
+            self.liquid_color_slot = slot;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn glass_slider_fraction(&self, slider: GlassSlider) -> f32 {
+        match slider {
+            GlassSlider::Red | GlassSlider::Green | GlassSlider::Blue => {
+                let slot = self.liquid_color_slot.min(3);
+                self.liquid_glass_settings.colors[slot][slider.index()] as f32 / 255.0
+            }
+            GlassSlider::Intensity => self.liquid_glass_settings.intensity / 100.0,
+        }
+    }
+
+    fn apply_glass_slider_fraction(&mut self, slider: GlassSlider, fraction: f32) {
+        let fraction = fraction.clamp(0.0, 1.0);
+        match slider {
+            GlassSlider::Red | GlassSlider::Green | GlassSlider::Blue => {
+                let slot = self.liquid_color_slot.min(3);
+                self.liquid_glass_settings.colors[slot][slider.index()] =
+                    (fraction * 255.0).round() as u8;
+            }
+            GlassSlider::Intensity => {
+                self.liquid_glass_settings.intensity = fraction * 100.0;
+            }
+        }
+    }
+
+    fn glass_slider_fraction_from_pointer(
+        bounds: &gpui::Bounds<gpui::Pixels>,
+        pointer: gpui::Point<gpui::Pixels>,
+    ) -> f32 {
+        let left = bounds.origin.x / px(1.);
+        let width = (bounds.size.width / px(1.)).max(1.0);
+        ((pointer.x / px(1.) - left) / width).clamp(0.0, 1.0)
+    }
+
+    pub(crate) fn begin_glass_slider_drag(
+        &mut self,
+        slider: GlassSlider,
+        pointer: gpui::Point<gpui::Pixels>,
+        bounds_slot: &Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(bounds) = bounds_slot.borrow().clone() else {
+            return;
+        };
+        let fraction = Self::glass_slider_fraction_from_pointer(&bounds, pointer);
+        self.apply_glass_slider_fraction(slider, fraction);
+        self.glass_slider_drag = Some(GlassSliderDragState {
+            slider,
+            track_bounds: bounds,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn update_glass_slider_drag(
+        &mut self,
+        pointer: gpui::Point<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(drag) = self.glass_slider_drag.as_ref() else {
+            return;
+        };
+        let slider = drag.slider;
+        let bounds = drag.track_bounds;
+        let fraction = Self::glass_slider_fraction_from_pointer(&bounds, pointer);
+        self.apply_glass_slider_fraction(slider, fraction);
+        cx.notify();
+    }
+
+    pub(crate) fn finish_glass_slider_drag(&mut self, cx: &mut Context<Self>) {
+        let Some(drag) = self.glass_slider_drag.take() else {
+            return;
+        };
+        if drag.slider.is_color_channel() {
+            self.invalidate_liquid_glass_assets();
+        }
+        self.persist_settings();
         cx.notify();
     }
 

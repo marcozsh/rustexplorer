@@ -3,6 +3,7 @@
 mod app;
 mod archive;
 mod icons;
+mod liquid_glass;
 mod pdf;
 mod progress;
 mod theme;

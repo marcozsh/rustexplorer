@@ -368,6 +368,14 @@ impl FinderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.glass_slider_drag.is_some() {
+            if event.pressed_button != Some(gpui::MouseButton::Left) {
+                self.finish_glass_slider_drag(cx);
+            } else {
+                self.update_glass_slider_drag(event.position, cx);
+            }
+            return;
+        }
         if self.scrollbar_drag.is_some() {
             if event.pressed_button != Some(gpui::MouseButton::Left) {
                 self.scrollbar_drag = None;
@@ -557,6 +565,10 @@ impl FinderView {
         cx: &mut Context<Self>,
     ) {
         if event.button != gpui::MouseButton::Left {
+            return;
+        }
+        if self.glass_slider_drag.is_some() {
+            self.finish_glass_slider_drag(cx);
             return;
         }
         if self.scrollbar_drag.take().is_some() {

@@ -682,24 +682,7 @@ impl FinderView {
         // directly from disk so the extracted folder appears immediately.
         self.active_tab_mut()
             .navigate_to_location(Location::Fs(parent.clone()));
-        let mut entries = Self::read_directory_from_fs(&parent);
-        if parent.parent().is_some() {
-            entries.insert(
-                0,
-                rustexplorer_common::FileEntry::new(
-                    u64::MAX,
-                    "..",
-                    String::new(),
-                    None,
-                    rustexplorer_common::EntryKind::Directory,
-                    0,
-                    0,
-                    0,
-                    "",
-                    0,
-                ),
-            );
-        }
+        let entries = Self::read_directory_from_fs(&parent);
         self.current_listing = entries;
         self.search_input.reset(folder_name.clone());
         self.last_search_query = folder_name;
